@@ -7,6 +7,11 @@ outer DXGI focus occlusion from the already-fixed XWayland unavailable-surface
 path. The diagnostic patch and source checks are ready; no native-Wayland
 build, installation, Steam change, or runtime capture has been authorized.
 
+## Product state
+
+PRODUCT INCOMPLETE — the native-Wayland root cause and correction require the
+owner-authorized runtime capture documented below.
+
 ## Last known-good state
 
 Sol's December 8 controlled runtime test verified the Forge backpressure patch
