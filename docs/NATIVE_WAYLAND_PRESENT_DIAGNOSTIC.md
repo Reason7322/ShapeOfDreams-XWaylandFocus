@@ -235,8 +235,14 @@ select a compatibility tool, alter launch options, or launch the game.
 6. Run:
 
    ```sh
-   python3 tools/summarize_present_diagnostic.py <the-emitted-d3d11-log>
+   python3 tools/summarize_present_diagnostic.py <the-emitted-d3d11-log> [the-emitted-dxgi-log]
    ```
+
+   DXVK emits separate `d3d11.log` and `dxgi.log` sinks; pass both so the outer
+   DXGI evidence is not discarded. A single combined log remains valid, and a
+   missing second argument still parses the one provided file. If only one
+   family appears in the summary output, capture or staging lost half the
+   evidence — investigate before interpreting rates.
 
    Associate the ordered one-second intervals with the three recorded time
    ranges. Keep the raw DXVK and Wine logs with the GPU samples.

@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Summarize bounded SODDIAG D3D11-present records from a DXVK log."""
+"""Summarize bounded SODDIAG D3D11-present and DXGI-present-return records.
+
+Accepts one combined DXVK log or separate `d3d11.log`/`dxgi.log` sinks;
+record families are kept distinct and rates use each record's measured
+elapsed interval rather than an assumed one-second bucket.
+"""
 
 from __future__ import annotations
 
@@ -32,12 +37,15 @@ def rate_hz(count: int, elapsed_ns: int | None) -> str:
     return f"{count * 1_000_000_000 / elapsed_ns:.3f}"
 
 
-def main() -> int:
-    if len(sys.argv) != 2:
-        print(f"usage: {Path(sys.argv[0]).name} <dxvk-log>", file=sys.stderr)
-        return 2
+def parse_log_files(paths) -> tuple[list[dict], dict, list[dict], dict]:
+    """Parse SODDIAG records from every given log file.
 
-    path = Path(sys.argv[1])
+    DXVK emits separate `d3d11.log` and `dxgi.log` sinks, so the summarizer
+    accepts one or more files and merges their records in argument order while
+    keeping each record family (inner D3D11-present vs outer DXGI-present-return)
+    distinct. Rates are derived per record from its measured `elapsed_ns`, not
+    assumed one-second buckets; older records without `elapsed_ns` remain supported.
+    """
     totals = {key: 0 for key in ("calls", "flushes", "ok", "occluded", "other")}
     records = []
     return_totals = {key: 0 for key in (
@@ -45,34 +53,45 @@ def main() -> int:
         "wsi_occluded", "minimized",
     )}
     return_records = []
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        match = RECORD.search(line)
-        if match:
-            record = {key: int(match.group(key)) for key in totals}
-            record["elapsed_ns"] = int(match.group("elapsed_ns")) if match.group("elapsed_ns") else None
-            record["hr"] = int(match.group("hr"))
-            record["fps"] = float(match.group("fps"))
-            records.append(record)
-            for key in totals:
-                totals[key] += record[key]
-            continue
+    missing = [str(path) for path in paths if not Path(path).is_file()]
+    if missing:
+        print(f"log file(s) not found: {', '.join(missing)}", file=sys.stderr)
+        raise FileNotFoundError(", ".join(missing))
+    for path_str in paths:
+        path = Path(path_str)
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            match = RECORD.search(line)
+            if match:
+                record = {key: int(match.group(key)) for key in totals}
+                record["elapsed_ns"] = int(match.group("elapsed_ns")) if match.group("elapsed_ns") else None
+                record["hr"] = int(match.group("hr"))
+                record["fps"] = float(match.group("fps"))
+                records.append(record)
+                for key in totals:
+                    totals[key] += record[key]
+                continue
 
-        match = RETURN_RECORD.search(line)
-        if match:
-            record = {
-                key: int(match.group(key)) if match.groupdict().get(key) else 0
-                for key in return_totals
-            }
-            record["elapsed_ns"] = int(match.group("elapsed_ns")) if match.group("elapsed_ns") else None
-            for key in ("last_windowed", "last_foreground", "last_wsi_occluded", "last_minimized"):
-                value = match.group(key)
-                record[key] = int(value) if value is not None else None
-            record["hr"] = int(match.group("hr"))
-            record["fps"] = float(match.group("fps"))
-            return_records.append(record)
-            for key in return_totals:
-                return_totals[key] += record[key]
+            match = RETURN_RECORD.search(line)
+            if match:
+                record = {
+                    key: int(match.group(key)) if match.groupdict().get(key) else 0
+                    for key in return_totals
+                }
+                record["elapsed_ns"] = int(match.group("elapsed_ns")) if match.group("elapsed_ns") else None
+                for key in ("last_windowed", "last_foreground", "last_wsi_occluded", "last_minimized"):
+                    value = match.group(key)
+                    record[key] = int(value) if value is not None else None
+                record["hr"] = int(match.group("hr"))
+                record["fps"] = float(match.group("fps"))
+                return_records.append(record)
+                for key in return_totals:
+                    return_totals[key] += record[key]
 
+    return records, totals, return_records, return_totals
+
+
+def print_summary(records, totals, return_records, return_totals) -> int:
+    """Print the merged D3D11/DXGI SODDIAG summary. Returns a process exit code."""
     if not records and not return_records:
         print("no SODDIAG present records found", file=sys.stderr)
         return 1
@@ -115,6 +134,18 @@ def main() -> int:
                   "last_hr={hr} frame_rate_option={fps:g}".format(index=index, **record)
                   + state + timing)
     return 0
+
+
+def main() -> int:
+    if len(sys.argv) < 2:
+        print(f"usage: {Path(sys.argv[0]).name} <d3d11-log-or-combined-dxvk-log> [dxgi-log]", file=sys.stderr)
+        return 2
+
+    try:
+        records, totals, return_records, return_totals = parse_log_files(sys.argv[1:])
+    except FileNotFoundError:
+        return 2
+    return print_summary(records, totals, return_records, return_totals)
 
 
 if __name__ == "__main__":
