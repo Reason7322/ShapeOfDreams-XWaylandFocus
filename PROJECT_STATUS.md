@@ -1,5 +1,45 @@
 # ShapeOfDreams-XWaylandFocus - Project Status
 
+## 2026-12-08 — Sol: repair two non-applying native-Wayland patch artifacts
+
+Reason authorized Sol to repair the diagnostic and source-only candidate
+patches after Qwen independently reproduced their failures on pristine
+DXVK `ac01fcec0d7d0ecd526694bcf6bbe1dd51f4e7b6` + the XWayland
+backpressure base patch. Original second-stage artifacts contained fragile
+zero-context hunks: one diagnostic hunk searched for the logger anchor at
+an incompatible location, and the candidate likewise failed as delivered.
+The prior recorded apply/dry-run claim for these exact artifacts is superseded
+by the reproduced failure; it must not be used as evidence for deployment.
+
+In Sol's **separate** worktree `/home/reason/Projects/ChatGPTProjects/ShapeOfDreams-PatchRepair`
+on branch `chatgpt/native-wayland-patch-repair`, from Qwen incoming
+`b8f1d10ad1732baae05fe328c3e86509677e75f9`, we regenerated:
+
+- `patches/dxvk-v3.2-24-dxgi-present-return-diagnostic.patch`
+- `patches/dxvk-v3.2-24-d3d11-outer-occlusion-backpressure-candidate.patch`
+
+Both now use ordinary contextual `git diff` hunks derived from the exact
+post-base DXVK source rather than hand-written zero-context hunks. The base
+backpressure patch remains **byte-identical** to Forge's SHA-256
+`0abb3a5e5721ef0f84e1503270fbe01e32951c161c568f630ff2e31770fe3b7e`.
+The alternatives remain mutually exclusive and must not be stacked together.
+
+Offline verification: two fresh source checkouts at the exact pinned DXVK
+commit; each received the unchanged base patch, then either the diagnostic or
+candidate second-stage patch. Both sequences passed `git apply --check`,
+GNU `patch --dry-run --batch --fuzz=0 -p1`, full application, and `git diff --check`
+on the resulting DXVK source. The complete project lightweight suite passed
+**15/15 tests**. `.gitattributes` disables Git's whitespace lint only for
+encoded patch assets, whose literal upstream context may contain whitespace;
+source whitespace checking remains in effect.
+
+**BUILT:** no. **DEPLOYED:** no. **NATIVE-WAYLAND RUNTIME VERIFIED:** no.
+Neither Qwen's nor Forge's worktree, the original Sol DXVK evidence checkout,
+nor any installed Proton derivative was modified. A matching two-DLL build and
+native-Wayland capture remain separately owner-authorized future work.
+See `handoffs/SOL_TO_QWEN.md` for the receiving steps.
+
+
 ## Current milestone
 
 Correct the native Wine-Wayland diagnostic so one controlled capture can

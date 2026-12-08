@@ -1,0 +1,3 @@
+# Patch files contain literal upstream source context, including whitespace.
+# Git whitespace lint applies to source files, not encoded diff text.
+patches/*.patch -whitespace

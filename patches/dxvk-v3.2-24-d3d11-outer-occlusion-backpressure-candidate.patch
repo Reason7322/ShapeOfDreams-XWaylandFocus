@@ -1,64 +1,21 @@
---- a/src/dxgi/dxgi_interfaces.h
-+++ b/src/dxgi/dxgi_interfaces.h
-@@ -156,0 +157,8 @@
-+MIDL_INTERFACE("88b19052-1d12-4b04-9d86-8441e8e474aa")
-+IDXGIVkSwapChain4 : public IDXGIVkSwapChain3 {
-+  virtual void STDMETHODCALLTYPE SetWindowOcclusionState(
-+          BOOL                      Foreground,
-+          BOOL                      FullscreenOccluded) = 0;
-+};
-+
-+
-@@ -541,0 +550 @@
-+__CRT_UUID_DECL(IDXGIVkSwapChain4,         0x88b19052,0x1d12,0x4b04,0x9d,0x86,0x84,0x41,0xe8,0xe4,0x74,0xaa);
---- a/src/dxgi/dxgi_swapchain.h
-+++ b/src/dxgi/dxgi_swapchain.h
-@@ -198,0 +199 @@
-+    Com<IDXGIVkSwapChain4>          m_presenter4;
---- a/src/dxgi/dxgi_swapchain.cpp
-+++ b/src/dxgi/dxgi_swapchain.cpp
-@@ -35,0 +36 @@
-+    m_presenter->QueryInterface(__uuidof(IDXGIVkSwapChain4), reinterpret_cast<void**>(&m_presenter4));
-@@ -351 +352,8 @@
--    if ((m_desc.SwapEffect == DXGI_SWAP_EFFECT_DISCARD || m_desc.SwapEffect == DXGI_SWAP_EFFECT_SEQUENTIAL) && wsi::isMinimized(m_window))
-+    const bool minimized = wsi::isMinimized(m_window);
-+    const bool foreground = ::GetForegroundWindow() == m_window;
-+    const bool fullscreenOccluded = !minimized && !m_descFs.Windowed && wsi::isOccluded(m_window);
-+
-+    if (m_presenter4 && !(PresentFlags & DXGI_PRESENT_TEST))
-+      m_presenter4->SetWindowOcclusionState(foreground, fullscreenOccluded);
-+
-+    if ((m_desc.SwapEffect == DXGI_SWAP_EFFECT_DISCARD || m_desc.SwapEffect == DXGI_SWAP_EFFECT_SEQUENTIAL) && minimized)
-@@ -353 +360,0 @@
--    bool occluded = !m_descFs.Windowed && wsi::isOccluded(m_window) && !wsi::isMinimized(m_window);
-@@ -374 +381 @@
--      return hr == S_OK && occluded ? DXGI_STATUS_OCCLUDED : hr;
-+      return hr == S_OK && fullscreenOccluded ? DXGI_STATUS_OCCLUDED : hr;
-@@ -397,3 +404,3 @@
--      if (occluded) {
-+      if (fullscreenOccluded) {
-         if (!(PresentFlags & DXGI_PRESENT_TEST))
-           SetFullscreenState(FALSE, nullptr);
---- a/src/d3d11/d3d11_swapchain.h
-+++ b/src/d3d11/d3d11_swapchain.h
-@@ -18 +18 @@
--  class D3D11SwapChain : public ComObject<IDXGIVkSwapChain3> {
-+  class D3D11SwapChain : public ComObject<IDXGIVkSwapChain4> {
-@@ -99,0 +100,4 @@
-+    void STDMETHODCALLTYPE SetWindowOcclusionState(
-+            BOOL                      Foreground,
-+            BOOL                      FullscreenOccluded);
-+
-@@ -162,0 +167,2 @@
-+
-+    std::atomic<bool>         m_windowOccluded = false;
+diff --git a/src/d3d11/d3d11_swapchain.cpp b/src/d3d11/d3d11_swapchain.cpp
+index ba19e69..fbc01ed 100644
 --- a/src/d3d11/d3d11_swapchain.cpp
 +++ b/src/d3d11/d3d11_swapchain.cpp
-@@ -108 +108,2 @@
+@@ -105,7 +105,8 @@ namespace dxvk {
+      || riid == __uuidof(IDXGIVkSwapChain)
+      || riid == __uuidof(IDXGIVkSwapChain1)
+      || riid == __uuidof(IDXGIVkSwapChain2)
 -     || riid == __uuidof(IDXGIVkSwapChain3)) {
 +     || riid == __uuidof(IDXGIVkSwapChain3)
 +     || riid == __uuidof(IDXGIVkSwapChain4)) {
-@@ -382,0 +384,10 @@
+       *ppvObject = ref(this);
+       return S_OK;
+     }
+@@ -359,6 +360,16 @@ namespace dxvk {
+   }
+ 
+ 
 +  void STDMETHODCALLTYPE D3D11SwapChain::SetWindowOcclusionState(
 +          BOOL                      Foreground,
 +          BOOL                      FullscreenOccluded) {
@@ -69,10 +26,136 @@
 +  }
 +
 +
-@@ -453,3 +464,4 @@
+   HRESULT STDMETHODCALLTYPE D3D11SwapChain::SetBackgroundColor(
+     const DXGI_RGBA*                pColor) {
+     m_clearColor.float32[0] = pColor->r;
+@@ -450,8 +461,9 @@ namespace dxvk {
+       const DXGI_PRESENT_PARAMETERS*  pPresentParameters) {
+     // Probe first so that a valid surface immediately resumes normal presents.
+     // Otherwise, wait before submitting newly recorded rendering work.
 -    if (m_occluded.load(std::memory_order_relaxed)
 -     && m_presenter->checkSwapChainStatus() == VK_NOT_READY)
 +    if (m_windowOccluded.load(std::memory_order_relaxed)
 +     || (m_occluded.load(std::memory_order_relaxed)
 +      && m_presenter->checkSwapChainStatus() == VK_NOT_READY))
        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+ 
+     // Flush pending rendering commands before
+diff --git a/src/d3d11/d3d11_swapchain.h b/src/d3d11/d3d11_swapchain.h
+index 14c97f3..47b29c5 100644
+--- a/src/d3d11/d3d11_swapchain.h
++++ b/src/d3d11/d3d11_swapchain.h
+@@ -15,7 +15,7 @@ namespace dxvk {
+   class D3D11Device;
+   class D3D11DXGIDevice;
+ 
+-  class D3D11SwapChain : public ComObject<IDXGIVkSwapChain3> {
++  class D3D11SwapChain : public ComObject<IDXGIVkSwapChain4> {
+     constexpr static uint32_t DefaultFrameLatency = 1;
+   public:
+ 
+@@ -91,6 +91,10 @@ namespace dxvk {
+     void STDMETHODCALLTYPE SetTargetFrameRate(
+             double                    FrameRate);
+ 
++    void STDMETHODCALLTYPE SetWindowOcclusionState(
++            BOOL                      Foreground,
++            BOOL                      FullscreenOccluded);
++
+     HRESULT STDMETHODCALLTYPE SetBackgroundColor(
+       const DXGI_RGBA*                pColor);
+ 
+@@ -162,6 +166,7 @@ namespace dxvk {
+     double                    m_targetFrameRate = 0.0;
+ 
+     std::atomic<bool>         m_occluded = false;
++    std::atomic<bool>         m_windowOccluded = false;
+ 
+     std::atomic<uint64_t>     m_diagPresentCalls = 0;
+     std::atomic<uint64_t>     m_diagPreAcquireFlushes = 0;
+diff --git a/src/dxgi/dxgi_interfaces.h b/src/dxgi/dxgi_interfaces.h
+index 0668e5e..4e67154 100644
+--- a/src/dxgi/dxgi_interfaces.h
++++ b/src/dxgi/dxgi_interfaces.h
+@@ -154,6 +154,14 @@ IDXGIVkSwapChain3 : public IDXGIVkSwapChain2 {
+ };
+ 
+ 
++MIDL_INTERFACE("88b19052-1d12-4b04-9d86-8441e8e474aa")
++IDXGIVkSwapChain4 : public IDXGIVkSwapChain3 {
++  virtual void STDMETHODCALLTYPE SetWindowOcclusionState(
++          BOOL                      Foreground,
++          BOOL                      FullscreenOccluded) = 0;
++};
++
++
+ /**
+  * \brief Private DXGI presenter factory
+  */
+@@ -539,5 +547,6 @@ __CRT_UUID_DECL(IDXGIVkSwapChain,          0xe4a9059e,0xb569,0x46ab,0x8d,0xe7,0x
+ __CRT_UUID_DECL(IDXGIVkSwapChain1,         0x785326d4,0xb77b,0x4826,0xae,0x70,0x8d,0x08,0x30,0x8e,0xe6,0xd1);
+ __CRT_UUID_DECL(IDXGIVkSwapChain2,         0xaed91093,0xe02e,0x458c,0xbd,0xef,0xa9,0x7d,0xa1,0xa7,0xe6,0xd2);
+ __CRT_UUID_DECL(IDXGIVkSwapChain3,         0xfa25651a,0xae62,0x4ddd,0x90,0x86,0x29,0xea,0x31,0x44,0x82,0x0a);
++__CRT_UUID_DECL(IDXGIVkSwapChain4,         0x88b19052,0x1d12,0x4b04,0x9d,0x86,0x84,0x41,0xe8,0xe4,0x74,0xaa);
+ __CRT_UUID_DECL(IDXGIVkSwapChainFactory,   0xe7d6c3ca,0x23a0,0x4e08,0x9f,0x2f,0xea,0x52,0x31,0xdf,0x66,0x33);
+ #endif
+diff --git a/src/dxgi/dxgi_swapchain.cpp b/src/dxgi/dxgi_swapchain.cpp
+index b7d0f76..722a58e 100644
+--- a/src/dxgi/dxgi_swapchain.cpp
++++ b/src/dxgi/dxgi_swapchain.cpp
+@@ -33,6 +33,7 @@ namespace dxvk {
+     m_presenter->QueryInterface(__uuidof(IDXGIVkSwapChain1), reinterpret_cast<void**>(&m_presenter1));
+     m_presenter->QueryInterface(__uuidof(IDXGIVkSwapChain2), reinterpret_cast<void**>(&m_presenter2));
+     m_presenter->QueryInterface(__uuidof(IDXGIVkSwapChain3), reinterpret_cast<void**>(&m_presenter3));
++    m_presenter->QueryInterface(__uuidof(IDXGIVkSwapChain4), reinterpret_cast<void**>(&m_presenter4));
+ 
+     m_frameRateOption = m_factory->GetOptions()->maxFrameRate;
+ 
+@@ -348,9 +349,15 @@ namespace dxvk {
+     if (SyncInterval > 4)
+       return DXGI_ERROR_INVALID_CALL;
+ 
+-    if ((m_desc.SwapEffect == DXGI_SWAP_EFFECT_DISCARD || m_desc.SwapEffect == DXGI_SWAP_EFFECT_SEQUENTIAL) && wsi::isMinimized(m_window))
++    const bool minimized = wsi::isMinimized(m_window);
++    const bool foreground = ::GetForegroundWindow() == m_window;
++    const bool fullscreenOccluded = !minimized && !m_descFs.Windowed && wsi::isOccluded(m_window);
++
++    if (m_presenter4 && !(PresentFlags & DXGI_PRESENT_TEST))
++      m_presenter4->SetWindowOcclusionState(foreground, fullscreenOccluded);
++
++    if ((m_desc.SwapEffect == DXGI_SWAP_EFFECT_DISCARD || m_desc.SwapEffect == DXGI_SWAP_EFFECT_SEQUENTIAL) && minimized)
+       return DXGI_STATUS_OCCLUDED;
+-    bool occluded = !m_descFs.Windowed && wsi::isOccluded(m_window) && !wsi::isMinimized(m_window);
+ 
+     auto options = m_factory->GetOptions();
+ 
+@@ -371,7 +378,7 @@ namespace dxvk {
+     }
+ 
+     if (PresentFlags & DXGI_PRESENT_TEST)
+-      return hr == S_OK && occluded ? DXGI_STATUS_OCCLUDED : hr;
++      return hr == S_OK && fullscreenOccluded ? DXGI_STATUS_OCCLUDED : hr;
+ 
+     if (hr == S_OK) {
+ 
+@@ -394,7 +401,7 @@ namespace dxvk {
+         monitorData->FrameStats.PresentRefreshCount = monitorData->FrameStats.SyncRefreshCount + computeRefreshCount(t0, t1, refreshPeriod);
+         ReleaseMonitorData();
+       }
+-      if (occluded) {
++      if (fullscreenOccluded) {
+         if (!(PresentFlags & DXGI_PRESENT_TEST))
+           SetFullscreenState(FALSE, nullptr);
+         hr = DXGI_STATUS_OCCLUDED;
+diff --git a/src/dxgi/dxgi_swapchain.h b/src/dxgi/dxgi_swapchain.h
+index 7becd55..0de0553 100644
+--- a/src/dxgi/dxgi_swapchain.h
++++ b/src/dxgi/dxgi_swapchain.h
+@@ -196,6 +196,7 @@ namespace dxvk {
+     Com<IDXGIVkSwapChain1>          m_presenter1;
+     Com<IDXGIVkSwapChain2>          m_presenter2;
+     Com<IDXGIVkSwapChain3>          m_presenter3;
++    Com<IDXGIVkSwapChain4>          m_presenter4;
+     
+     HMONITOR                        m_monitor;
+     bool                            m_monitorHasOutput = true;

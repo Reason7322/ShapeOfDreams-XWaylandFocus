@@ -1,10 +1,11 @@
---- a/src/d3d11/d3d11_swapchain.h
-+++ b/src/d3d11/d3d11_swapchain.h
-@@ -171,0 +172 @@
-+    std::atomic<int64_t>      m_diagIntervalStartNs = 0;
+diff --git a/src/d3d11/d3d11_swapchain.cpp b/src/d3d11/d3d11_swapchain.cpp
+index ba19e69..0082e9b 100644
 --- a/src/d3d11/d3d11_swapchain.cpp
 +++ b/src/d3d11/d3d11_swapchain.cpp
-@@ -757,0 +758,10 @@
+@@ -755,6 +755,16 @@ namespace dxvk {
+ 
+     const auto now = std::chrono::duration_cast<std::chrono::nanoseconds>(
+       std::chrono::steady_clock::now().time_since_epoch()).count();
 +    int64_t intervalStart = m_diagIntervalStartNs.load(std::memory_order_relaxed);
 +    if (!intervalStart) {
 +      int64_t expected = 0;
@@ -15,44 +16,50 @@
 +        intervalStart = expected;
 +    }
 +
-@@ -772 +782,5 @@
+     const bool transition = m_diagLastResult.exchange(int32_t(result),
+       std::memory_order_relaxed) != int32_t(result);
+ 
+@@ -769,7 +779,11 @@ namespace dxvk {
+     if (transition)
+       m_diagNextReportNs.store(now + 1000000000ll, std::memory_order_relaxed);
+ 
 -    Logger::info(str::format("SODDIAG d3d11-present calls=",
 +    intervalStart = m_diagIntervalStartNs.exchange(now, std::memory_order_relaxed);
 +    const int64_t elapsedNs = now > intervalStart ? now - intervalStart : 0;
 +
 +    Logger::info(str::format("SODDIAG d3d11-present elapsed_ns=", elapsedNs,
 +      " calls=",
---- a/src/dxgi/dxgi_swapchain.h
-+++ b/src/dxgi/dxgi_swapchain.h
-@@ -2,0 +3 @@
-+#include <atomic>
-@@ -210,0 +212,12 @@
-+    std::atomic<uint64_t>           m_diagPresentReturnCalls = 0;
-+    std::atomic<uint64_t>           m_diagPresentReturnSuccesses = 0;
-+    std::atomic<uint64_t>           m_diagPresentReturnOccluded = 0;
-+    std::atomic<uint64_t>           m_diagPresentReturnOther = 0;
-+    std::atomic<uint64_t>           m_diagPresentReturnWindowed = 0;
-+    std::atomic<uint64_t>           m_diagPresentReturnForeground = 0;
-+    std::atomic<uint64_t>           m_diagPresentReturnWsiOccluded = 0;
-+    std::atomic<uint64_t>           m_diagPresentReturnMinimized = 0;
-+    std::atomic<int64_t>            m_diagPresentReturnNextReportNs = 0;
-+    std::atomic<int64_t>            m_diagPresentReturnIntervalStartNs = 0;
-+    std::atomic<uint64_t>           m_diagPresentReturnLastState = ~uint64_t(0);
-+
-@@ -262,0 +276,7 @@
-+
-+    void RecordDiagnosticPresentReturn(
-+            HRESULT                 result,
-+            bool                    windowed,
-+            bool                    foreground,
-+            bool                    wsiOccluded,
-+            bool                    minimized);
+       m_diagPresentCalls.exchange(0, std::memory_order_relaxed),
+       " pre_acquire_flushes=", m_diagPreAcquireFlushes.exchange(0, std::memory_order_relaxed),
+       " ok=", m_diagSuccesses.exchange(0, std::memory_order_relaxed),
+diff --git a/src/d3d11/d3d11_swapchain.h b/src/d3d11/d3d11_swapchain.h
+index 14c97f3..3d9f957 100644
+--- a/src/d3d11/d3d11_swapchain.h
++++ b/src/d3d11/d3d11_swapchain.h
+@@ -169,6 +169,7 @@ namespace dxvk {
+     std::atomic<uint64_t>     m_diagOccluded = 0;
+     std::atomic<uint64_t>     m_diagOther = 0;
+     std::atomic<int64_t>      m_diagNextReportNs = 0;
++    std::atomic<int64_t>      m_diagIntervalStartNs = 0;
+     std::atomic<int32_t>      m_diagLastResult = S_OK;
+ 
+     Rc<DxvkImageView> GetBackBufferView();
+diff --git a/src/dxgi/dxgi_swapchain.cpp b/src/dxgi/dxgi_swapchain.cpp
+index b7d0f76..c6a2f3d 100644
 --- a/src/dxgi/dxgi_swapchain.cpp
 +++ b/src/dxgi/dxgi_swapchain.cpp
-@@ -6,0 +7,2 @@
+@@ -5,6 +5,7 @@
+ #include "../util/util_misc.h"
+ 
+ #include <d3d12.h>
 +#include <chrono>
-+
-@@ -351,3 +353,12 @@
+ 
+ namespace dxvk {
+   
+@@ -348,9 +349,18 @@ namespace dxvk {
+     if (SyncInterval > 4)
+       return DXGI_ERROR_INVALID_CALL;
+ 
 -    if ((m_desc.SwapEffect == DXGI_SWAP_EFFECT_DISCARD || m_desc.SwapEffect == DXGI_SWAP_EFFECT_SEQUENTIAL) && wsi::isMinimized(m_window))
 -      return DXGI_STATUS_OCCLUDED;
 -    bool occluded = !m_descFs.Windowed && wsi::isOccluded(m_window) && !wsi::isMinimized(m_window);
@@ -68,13 +75,26 @@
 +
 +    if ((m_desc.SwapEffect == DXGI_SWAP_EFFECT_DISCARD || m_desc.SwapEffect == DXGI_SWAP_EFFECT_SEQUENTIAL) && minimized)
 +      return recordAndReturn(DXGI_STATUS_OCCLUDED);
-@@ -374 +385 @@
+ 
+     auto options = m_factory->GetOptions();
+ 
+@@ -371,7 +381,7 @@ namespace dxvk {
+     }
+ 
+     if (PresentFlags & DXGI_PRESENT_TEST)
 -      return hr == S_OK && occluded ? DXGI_STATUS_OCCLUDED : hr;
 +      return recordAndReturn(hr == S_OK && occluded ? DXGI_STATUS_OCCLUDED : hr);
-@@ -404 +415,78 @@
+ 
+     if (hr == S_OK) {
+ 
+@@ -401,9 +411,84 @@ namespace dxvk {
+       }
+     }
+ 
 -    return hr;
 +    return recordAndReturn(hr);
-+  }
+   }
+-  
 +
 +
 +  void DxgiSwapChain::RecordDiagnosticPresentReturn(
@@ -151,3 +171,50 @@
 +      " last_minimized=", minimized,
 +      " last_hr=", int32_t(result),
 +      " frame_rate_option=", m_frameRateOption));
+   
+   HRESULT STDMETHODCALLTYPE DxgiSwapChain::ResizeBuffers(
+           UINT                      BufferCount,
+diff --git a/src/dxgi/dxgi_swapchain.h b/src/dxgi/dxgi_swapchain.h
+index 7becd55..7c137eb 100644
+--- a/src/dxgi/dxgi_swapchain.h
++++ b/src/dxgi/dxgi_swapchain.h
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include <atomic>
+ #include <memory>
+ #include <mutex>
+ 
+@@ -202,6 +203,18 @@ namespace dxvk {
+     bool                            m_frameStatisticsDisjoint = true;
+     wsi::DxvkWindowState            m_windowState;
+ 
++    std::atomic<uint64_t>           m_diagPresentReturnCalls = 0;
++    std::atomic<uint64_t>           m_diagPresentReturnSuccesses = 0;
++    std::atomic<uint64_t>           m_diagPresentReturnOccluded = 0;
++    std::atomic<uint64_t>           m_diagPresentReturnOther = 0;
++    std::atomic<uint64_t>           m_diagPresentReturnWindowed = 0;
++    std::atomic<uint64_t>           m_diagPresentReturnForeground = 0;
++    std::atomic<uint64_t>           m_diagPresentReturnWsiOccluded = 0;
++    std::atomic<uint64_t>           m_diagPresentReturnMinimized = 0;
++    std::atomic<int64_t>            m_diagPresentReturnNextReportNs = 0;
++    std::atomic<int64_t>            m_diagPresentReturnIntervalStartNs = 0;
++    std::atomic<uint64_t>           m_diagPresentReturnLastState = ~uint64_t(0);
++
+     double                          m_frameRateOption = 0.0;
+     double                          m_frameRateRefresh = 0.0;
+     double                          m_frameRateLimit = 0.0;
+@@ -261,6 +274,13 @@ namespace dxvk {
+     void UpdateTargetFrameRate(
+             UINT                    SyncInterval);
+ 
++    void RecordDiagnosticPresentReturn(
++            HRESULT                 result,
++            bool                    windowed,
++            bool                    foreground,
++            bool                    wsiOccluded,
++            bool                    minimized);
++
+     HRESULT STDMETHODCALLTYPE PresentBase(
+             UINT                      SyncInterval,
+             UINT                      PresentFlags,
