@@ -1,5 +1,32 @@
 # Forge -> Qwen Handoff
 
+## 2026-12-08 — GE-Proton11-17-SoD-Fix installed offline-verified
+
+- Original deliverable: install the Sol-runtime-verified backpressure DLL as a
+  selectable, independent Steam compatibility tool without touching the
+  original GE-Proton distribution or game selection.
+- Authorized milestone completed: Btrfs reflinked
+  `Proton-GE Latest` into
+  `/home/reason/.local/share/Steam/compatibilitytools.d/GE-Proton11-17-SoD-Fix`,
+  replaced only its x64 DXVK `d3d11.dll`, and set the unique Steam identity
+  `GE-Proton11-17-SoD-Fix` in `compatibilitytool.vdf`.
+- Installed x64 DLL SHA-256:
+  `86e43745ff10129b2292a3787ac8185455dc4949b559f0891054ff3eb647f600`.
+  The x86 `d3d11.dll`, x64 `dxgi.dll`, toolmanifest, and executable `proton`
+  entrypoint remain preserved. Offline recursive diff found only the metadata
+  and replaced x64 DLL differ from the base.
+- Original GE-Proton aggregate layout/content hashes and original x64 DLL hash
+  matched before and after installation. The derivative has different inodes
+  for checked files; it is not hardlinked to the base.
+- Steam was not restarted and its dropdown was not observed. No game selection,
+  launch options, prefix, game files, or runtime state changed. Full receipt
+  and rollback: `docs/GE_PROTON11_17_SOD_FIX_INSTALL.md`.
+- Remaining acceptance: Reason may restart Steam, manually select the custom
+  entry, and separately authorize a normal launch test. Sol's existing status
+  says Reason must restore temporary diagnostic Steam launch options first.
+- One potential next action: owner-authorized normal launch validation after
+  Steam discovers the entry and Reason selects it.
+
 ## 2026-12-08 — source-only DXVK occluded-present backpressure prepared
 
 - Original deliverable: prevent the confirmed XWayland unavailable-surface path

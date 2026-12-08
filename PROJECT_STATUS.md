@@ -2,19 +2,24 @@
 
 ## Current milestone
 
-Prepare a source-only DXVK correction for the XWayland focus-triggered
-occluded-presentation runaway. No game, build, installation, or live
-configuration was changed.
+Install the owner-approved, runtime-verified DXVK backpressure binary as an
+independent selectable Steam compatibility tool. The custom tool is installed;
+Steam selection and runtime use remain owner-controlled.
 
 ## Last known-good state
 
-The December 8 owner-authorized diagnostic established approximately 410
-`DXGI_STATUS_OCCLUDED` returns and matching pre-acquire flushes per second
-during the 340 W runaway. GE-Proton11-17's pinned DXVK source is
-`ac01fcec0d7d0ecd526694bcf6bbe1dd51f4e7b6` (v3.2-24). The prepared patch
-uses a 50 ms blocking wait only after that swapchain's prior acquire returned
-`VK_NOT_READY`, before the next explicit rendering flush, and probes for a
-recovered surface before waiting.
+Sol's December 8 controlled runtime test verified the Forge backpressure patch
+in-game: approximately 19 occluded presents/flushes per second and 44--50 W
+hidden GPU power, with 171--172 successful foreground presents/sec on refocus.
+The verified binary SHA-256 is
+`86e43745ff10129b2292a3787ac8185455dc4949b559f0891054ff3eb647f600`.
+
+Forge installed a separate Btrfs-reflinked derivative at
+`/home/reason/.local/share/Steam/compatibilitytools.d/GE-Proton11-17-SoD-Fix`.
+Its unique internal and display identity is `GE-Proton11-17-SoD-Fix`; only its
+x64 DXVK `d3d11.dll` and `compatibilitytool.vdf` differ from the original
+GE-Proton11-17 distribution. Offline integrity and metadata validation passed.
+See `docs/GE_PROTON11_17_SOD_FIX_INSTALL.md`.
 
 ## Current owner
 
@@ -22,9 +27,10 @@ Forge.
 
 ## Next action
 
-Reason may review and authorize the controlled build and runtime procedure in
-`docs/DXVK_OCCLUDED_PRESENT_BACKPRESSURE.md`. Build, prefix replacement,
-launch, and runtime collection remain unapproved.
+Reason may restart Steam when convenient so it can discover the new tool, then
+select `GE-Proton11-17-SoD-Fix` manually if desired. Steam was not restarted,
+the selection and launch options were not changed, and no post-install game run
+occurred.
 
 ## Important constraints
 
