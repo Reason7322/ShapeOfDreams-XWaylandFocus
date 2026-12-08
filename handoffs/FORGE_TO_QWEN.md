@@ -18,6 +18,12 @@
   bounded outer-DXGI return, WSI-occluded, minimized, and configured-limit
   counters; it introduces no wait or return-value change. The existing
   summarizer now prints inner D3D11 and outer DXGI records separately.
+- Prepared but not validated: the separate
+  `dxvk-v3.2-24-d3d11-outer-occlusion-backpressure-candidate.patch` forwards
+  the outer, non-test fullscreen-occlusion state through an optional private
+  presenter interface. D3D11 then reuses its existing single 50 ms pre-flush
+  gate, so outer focus and `VK_NOT_READY` cannot stack waits. It is an
+  unbuilt source candidate, not a result or deployment recommendation.
 - Source verification: four Python tests passed; the diagnostic patch applies
   cleanly to pristine DXVK `ac01fcec0d7d0ecd526694bcf6bbe1dd51f4e7b6`.
   No build, DLL install, Steam change, game launch, or GPU measurement ran.
@@ -27,8 +33,8 @@
   power/utilization. Procedure and decision table:
   `docs/NATIVE_WAYLAND_PRESENT_DIAGNOSTIC.md`.
 - One potential next action: authorize that contained diagnostic build and
-  native-Wayland capture; do not implement an outer-occlusion pacing fix until
-  its result is known.
+  native-Wayland capture; use the correction candidate only if its measured
+  outer-DXGI signature supports it.
 
 ## 2026-12-08 — GE-Proton11-17-SoD-Fix installed offline-verified
 

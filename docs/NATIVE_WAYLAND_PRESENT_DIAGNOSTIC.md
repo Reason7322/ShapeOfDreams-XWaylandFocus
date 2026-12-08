@@ -103,6 +103,35 @@ calls. Enabling Wine's `keyboard` and `waylanddrv` trace channels for the
 short capture is expected to be more verbose, but is limited to the proposed
 20--30 second run.
 
+## Source-only correction candidate
+
+`patches/dxvk-v3.2-24-d3d11-outer-occlusion-backpressure-candidate.patch`
+is prepared but deliberately not built or deployed. It is to be considered
+only if the diagnostic records the first decision-table row below.
+
+The candidate adds an optional private `IDXGIVkSwapChain4` interface. The DXGI
+front end forwards its already-computed, non-test fullscreen-occlusion state
+to the D3D11 presenter before calling `Present`. D3D11 atomically stores that
+state and uses it in the existing pre-`EndFrame`/`ExecuteFlush` wait condition:
+
+- Outer focus occlusion and existing `VK_NOT_READY` state share one 50 ms
+  wait, so the two conditions cannot create two serial sleeps.
+- The state is cleared on the first foreground real present, allowing the
+  next pre-flush path to run without a deliberate delay.
+- Present-test calls do not arm the state. Presenters that do not implement
+  the private extension continue on their existing path.
+
+This is materially narrower than sleeping in `DxgiSwapChain::PresentBase`: it
+is D3D11-only, occurs before newly recorded rendering is submitted, and shares
+the proven unavailable-surface backpressure point. It still affects all D3D11
+fullscreen applications for which Wine reports the window non-foreground, so
+it remains a candidate rather than a claimed fix.
+
+The diagnostic patch and the correction candidate are alternative second
+patches on top of the existing XWayland backpressure patch; both edit
+`DxgiSwapChain::PresentBase` and must not be applied together without an
+intentional merge. Run the diagnostic first.
+
 ## Owner-authorized future run
 
 This procedure is a proposal only; it is not authorization to build, install,
@@ -167,7 +196,7 @@ select a compatibility tool, alter launch options, or launch the game.
 
 | Inner D3D11 record | Outer DXGI record | Interpretation | Next correction |
 | --- | --- | --- | --- |
-| `ok≈171`, flushes `≈171` | `occluded≈171`, `wsi_occluded≈171`, not minimized | Wine focus reaches DXVK; Unity continues submitting after outer occlusion | Consider a narrowly scoped pre-flush backpressure state driven by the *outer* WSI occlusion transition. Do not use it until this row is measured. |
+| `ok≈171`, flushes `≈171` | `occluded≈171`, `wsi_occluded≈171`, not minimized | Wine focus reaches DXVK; Unity continues submitting after outer occlusion | The prepared outer-occlusion candidate is applicable; build it separately and test focused pacing, hidden power, refocus, and XWayland recovery. |
 | `occluded≈20`, flushes `≈20` | `occluded≈20` | Existing unavailable-surface backpressure is active | Verify DLL/tool selection; no second native-Wayland fix is justified. |
 | `ok≈171` | `ok≈171`, `wsi_occluded=0` | Workspace switch did not produce DXVK-visible occlusion | Investigate Wine's keyboard/foreground event before any DXVK change. |
 | `calls>171` | any | Frame limiter not effective | Verify loaded configuration and limiter path before considering focus behavior. |

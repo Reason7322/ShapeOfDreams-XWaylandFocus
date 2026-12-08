@@ -43,6 +43,13 @@ bounded outer-DXGI return/WSI-state logging. It is separate from the verified
 XWayland patch and makes no pacing change. The parser and exact procedure are
 in `docs/NATIVE_WAYLAND_PRESENT_DIAGNOSTIC.md`.
 
+A source-only candidate is also prepared at
+`patches/dxvk-v3.2-24-d3d11-outer-occlusion-backpressure-candidate.patch`.
+It forwards DXGI's non-test fullscreen-occlusion state to D3D11 and reuses the
+existing single pre-flush 50 ms gate. It is not a verified correction and must
+not be built or used before the diagnostic confirms the relevant outer-DXGI
+path.
+
 ## Current owner
 
 Forge.
