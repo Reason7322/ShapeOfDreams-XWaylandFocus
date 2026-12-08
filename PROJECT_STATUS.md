@@ -2,11 +2,17 @@
 
 ## Current milestone
 
-Not started.
+Prepare a source-only DXVK diagnostic for the XWayland focus-triggered
+presentation runaway. No game, build, installation, or live configuration was
+changed.
 
 ## Last known-good state
 
-Initial shared project bootstrap.
+GE-Proton11-17's installed DXVK payload is pinned to
+`ac01fcec0d7d0ecd526694bcf6bbe1dd51f4e7b6` (v3.2-24). Static inspection
+shows that its D3D11 swapchain flushes prior rendering before image acquisition;
+an unavailable surface is mapped to `VK_NOT_READY`, then
+`DXGI_STATUS_OCCLUDED`, before the presenter worker can apply present pacing.
 
 ## Current owner
 
@@ -14,8 +20,9 @@ Forge.
 
 ## Next action
 
-Define the first concrete milestone and create an agent-owned working branch
-(forge/*, qwen/*, kat/* or chatgpt/* as appropriate).
+Reason may review and authorize the one-run diagnostic procedure in
+`docs/DXVK_PRESENT_OCCLUSION_DIAGNOSTIC.md`. Build, prefix replacement, launch,
+and runtime collection remain unapproved.
 
 ## Important constraints
 
