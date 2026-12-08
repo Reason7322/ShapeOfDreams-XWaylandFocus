@@ -1,0 +1,163 @@
+diff --git a/src/d3d11/d3d11_swapchain.cpp b/src/d3d11/d3d11_swapchain.cpp
+index 279cfcf..de89134 100644
+--- a/src/d3d11/d3d11_swapchain.cpp
++++ b/src/d3d11/d3d11_swapchain.cpp
+@@ -6,6 +6,9 @@
+ 
+ #include "../util/util_win32_compat.h"
+ 
++#include <chrono>
++#include <thread>
++
+ #include <d3d11_composition_vert.h>
+ #include <d3d11_composition_frag.h>
+ 
+@@ -281,6 +284,7 @@ namespace dxvk {
+       Logger::err(e.message());
+       hr = E_FAIL;
+     }
++    RecordDiagnosticPresent(hr);
+ 
+     // Ensure to synchronize and release the frame latency semaphore
+     // even if presentation failed with STATUS_OCCLUDED, or otherwise
+@@ -444,6 +448,12 @@ namespace dxvk {
+   HRESULT D3D11SwapChain::PresentImage(
+             UINT                      SyncInterval,
+       const DXGI_PRESENT_PARAMETERS*  pPresentParameters) {
++    // Probe first so that a valid surface immediately resumes normal presents.
++    // Otherwise, wait before submitting newly recorded rendering work.
++    if (m_occluded.load(std::memory_order_relaxed)
++     && m_presenter->checkSwapChainStatus() == VK_NOT_READY)
++      std::this_thread::sleep_for(std::chrono::milliseconds(50));
++
+     // Flush pending rendering commands before
+     auto immediateContext = m_parent->GetContext();
+     auto immediateContextLock = immediateContext->LockContext();
+@@ -451,6 +461,7 @@ namespace dxvk {
+     immediateContext->EndFrame();
+     immediateContext->ExecuteFlush(GpuFlushType::ExplicitFlush,
+       nullptr, m_parent->Is11on12Device());
++    RecordDiagnosticFlush();
+ 
+     m_presenter->setSyncInterval(SyncInterval);
+ 
+@@ -460,12 +471,16 @@ namespace dxvk {
+ 
+     VkResult status = m_presenter->acquireNextImage(sync, backBuffer);
+ 
++    if (status == VK_NOT_READY) {
++      m_occluded.store(true, std::memory_order_relaxed);
++      return DXGI_STATUS_OCCLUDED;
++    }
++
++    m_occluded.store(false, std::memory_order_relaxed);
++
+     if (status < 0)
+       return E_FAIL;
+ 
+-    if (status == VK_NOT_READY)
+-      return DXGI_STATUS_OCCLUDED;
+-
+     VkExtent2D dstSize = { backBuffer->info().extent.width, backBuffer->info().extent.height };
+ 
+     VkRect2D srcRect = ComputeSrcPresentRect();
+@@ -723,6 +738,58 @@ namespace dxvk {
+   }
+ 
+ 
++  void D3D11SwapChain::RecordDiagnosticFlush() {
++    m_diagPreAcquireFlushes.fetch_add(1, std::memory_order_relaxed);
++  }
++
++
++  void D3D11SwapChain::RecordDiagnosticPresent(HRESULT result) {
++    m_diagPresentCalls.fetch_add(1, std::memory_order_relaxed);
++
++    if (result == S_OK)
++      m_diagSuccesses.fetch_add(1, std::memory_order_relaxed);
++    else if (result == DXGI_STATUS_OCCLUDED)
++      m_diagOccluded.fetch_add(1, std::memory_order_relaxed);
++    else
++      m_diagOther.fetch_add(1, std::memory_order_relaxed);
++
++    const auto now = std::chrono::duration_cast<std::chrono::nanoseconds>(
++      std::chrono::steady_clock::now().time_since_epoch()).count();
++    int64_t firstPresentNs = 0;
++    m_diagFirstPresentNs.compare_exchange_strong(firstPresentNs, now,
++      std::memory_order_relaxed);
++    const bool transition = m_diagLastResult.exchange(int32_t(result),
++      std::memory_order_relaxed) != int32_t(result);
++
++    int64_t next = m_diagNextReportNs.load(std::memory_order_relaxed);
++    if (!transition && now < next)
++      return;
++
++    if (!transition && !m_diagNextReportNs.compare_exchange_strong(next,
++        now + 1000000000ll, std::memory_order_relaxed))
++      return;
++
++    if (transition)
++      m_diagNextReportNs.store(now + 1000000000ll, std::memory_order_relaxed);
++
++    const int64_t previousReportNs = m_diagLastReportNs.exchange(now,
++      std::memory_order_relaxed);
++    const int64_t intervalStartNs = previousReportNs ? previousReportNs
++      : m_diagFirstPresentNs.load(std::memory_order_relaxed);
++    const double elapsedMs = double(now - intervalStartNs) / 1000000.0;
++
++    Logger::info(str::format("SODDIAG d3d11-present calls=",
++      m_diagPresentCalls.exchange(0, std::memory_order_relaxed),
++      " pre_acquire_flushes=", m_diagPreAcquireFlushes.exchange(0, std::memory_order_relaxed),
++      " ok=", m_diagSuccesses.exchange(0, std::memory_order_relaxed),
++      " occluded=", m_diagOccluded.exchange(0, std::memory_order_relaxed),
++      " other=", m_diagOther.exchange(0, std::memory_order_relaxed),
++      " last_hr=", int32_t(result),
++      " elapsed_ms=", elapsedMs,
++      " target_fps=", m_targetFrameRate));
++  }
++
++
+   uint32_t D3D11SwapChain::GetActualFrameLatency() {
+     // DXGI does not seem to implicitly synchronize waitable swap chains,
+     // so in that case we should just respect the user config. For regular
+diff --git a/src/d3d11/d3d11_swapchain.h b/src/d3d11/d3d11_swapchain.h
+index 6a9ffaf..4640071 100644
+--- a/src/d3d11/d3d11_swapchain.h
++++ b/src/d3d11/d3d11_swapchain.h
+@@ -1,5 +1,7 @@
+ #pragma once
+ 
++#include <atomic>
++
+ #include "d3d11_texture.h"
+ 
+ #include "../dxvk/hud/dxvk_hud.h"
+@@ -159,6 +161,18 @@ namespace dxvk {
+ 
+     double                    m_targetFrameRate = 0.0;
+ 
++    std::atomic<bool>         m_occluded = false;
++
++    std::atomic<uint64_t>     m_diagPresentCalls = 0;
++    std::atomic<uint64_t>     m_diagPreAcquireFlushes = 0;
++    std::atomic<uint64_t>     m_diagSuccesses = 0;
++    std::atomic<uint64_t>     m_diagOccluded = 0;
++    std::atomic<uint64_t>     m_diagOther = 0;
++    std::atomic<int64_t>      m_diagFirstPresentNs = 0;
++    std::atomic<int64_t>      m_diagLastReportNs = 0;
++    std::atomic<int64_t>      m_diagNextReportNs = 0;
++    std::atomic<int32_t>      m_diagLastResult = S_OK;
++
+     Rc<DxvkImageView> GetBackBufferView();
+ 
+     HRESULT PresentImage(
+@@ -167,6 +181,9 @@ namespace dxvk {
+ 
+     void RotateBackBuffers(D3D11ImmediateContext* ctx);
+ 
++    void RecordDiagnosticFlush();
++    void RecordDiagnosticPresent(HRESULT result);
++
+     void CreateFrameLatencyEvent();
+ 
+     void CreatePresenter();

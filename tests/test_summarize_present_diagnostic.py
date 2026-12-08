@@ -18,7 +18,7 @@ class SummarizePresentDiagnosticTests(unittest.TestCase):
             log = Path(directory) / "shape.log"
             log.write_text(
                 "info: SODDIAG d3d11-present calls=240 pre_acquire_flushes=240 "
-                "ok=0 occluded=240 other=0 last_hr=142213121 target_fps=171\n",
+                "ok=0 occluded=240 other=0 last_hr=142213121 elapsed_ms=1000 target_fps=171\n",
                 encoding="utf-8",
             )
             result = subprocess.run(
@@ -37,6 +37,26 @@ class SummarizePresentDiagnosticTests(unittest.TestCase):
             "interval=1 calls=240 flushes=240 ok=0 occluded=240",
             result.stdout,
         )
+        self.assertIn("elapsed_ms=1000 calls_per_sec=240.0", result.stdout)
+
+
+    def test_short_interval_and_first_zero_duration(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "short.log"
+            log.write_text(
+                "info: SODDIAG d3d11-present calls=60 pre_acquire_flushes=60 "
+                "ok=0 occluded=60 other=0 last_hr=142213121 elapsed_ms=250 target_fps=171\n"
+                "info: SODDIAG d3d11-present calls=1 pre_acquire_flushes=1 "
+                "ok=1 occluded=0 other=0 last_hr=0 elapsed_ms=0 target_fps=171\n",
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), str(log)],
+                capture_output=True, text=True, check=False,
+            )
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("calls_per_sec=240.0", result.stdout)
+        self.assertIn("calls_per_sec=n/a", result.stdout)
 
 
 if __name__ == "__main__":

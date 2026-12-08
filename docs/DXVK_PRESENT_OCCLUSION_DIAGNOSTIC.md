@@ -1,5 +1,13 @@
 # DXVK D3D11 Present-Occlusion Diagnostic
 
+> Historical source diagnostic procedure (completed December 8, 2026).
+> Runtime mechanism and follow-up implementation verification are documented in
+> DXVK_PRESENT_RUNAWAY_RUNTIME_FINDINGS_2026-12-08.md and
+> DXVK_OCCLUSION_BACKPRESSURE_RUNTIME_RESULT_2026-12-08.md.
+> This historical procedure is not a request for another run. The temporary
+> Steam Launch Options must be restored by Reason.
+
+
 ## Purpose and source identity
 
 This is a one-run diagnostic for Shape of Dreams (Steam AppID 2444750). It
@@ -38,10 +46,27 @@ call rate; the patch measures that missing fact.
 - `S_OK`, `DXGI_STATUS_OCCLUDED`, and other HRESULT returns.
 
 It emits `SODDIAG d3d11-present` on an HRESULT transition and then no more than
-once per second per swapchain. It neither delays, retries, changes the return
+once per second per swapchain. Records include elapsed_ms for calculating
+real call frequency. The first startup interval may be too short to interpret.
+It neither delays, retries, changes the return
 value, changes frame-latency signaling, nor adds Vulkan API tracing.
 
 `tools/summarize_present_diagnostic.py` parses only those bounded records.
+
+## Post-build deployment blocker (verified 2026-12-08)
+
+Installed GE-Proton11-17 calls setup_prefix() on a normal Steam
+waitforexitandrun launch, and its DXVK install loop unconditionally copies
+d3d11.dll into the app's prefix. Therefore step 3 followed by a standard
+Steam Play launch would overwrite the diagnostic DLL before gameplay.
+
+Historical note: a temporary runinprefix launch skips GE-Proton's copy, but
+also skips native DXVK DLL override configuration. The tested one-shot launcher
+therefore installed the prefix DLL *after* Steam's setup and passed native
+d3d11=n and dxgi=n overrides explicitly. The initial launch without overrides
+fell back to WineD3D and caused severe slowdown; it was aborted and restored.
+See the dated runtime findings and backpressure result for successful runs.
+This procedure has already been completed; do not repeat it by default.
 
 ## Future authorized procedure
 

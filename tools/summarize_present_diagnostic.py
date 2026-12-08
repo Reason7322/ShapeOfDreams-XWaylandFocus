@@ -12,7 +12,7 @@ RECORD = re.compile(
     r"SODDIAG d3d11-present calls=(?P<calls>\d+) "
     r"pre_acquire_flushes=(?P<flushes>\d+) ok=(?P<ok>\d+) "
     r"occluded=(?P<occluded>\d+) other=(?P<other>\d+) "
-    r"last_hr=(?P<hr>-?\d+) target_fps=(?P<fps>[-+0-9.eE]+)"
+    r"last_hr=(?P<hr>-?\d+) elapsed_ms=(?P<elapsed>[-+0-9.eE]+) target_fps=(?P<fps>[-+0-9.eE]+)"
 )
 
 
@@ -31,6 +31,7 @@ def main() -> int:
         record = {key: int(match.group(key)) for key in totals}
         record["hr"] = int(match.group("hr"))
         record["fps"] = float(match.group("fps"))
+        record["elapsed"] = float(match.group("elapsed"))
         records.append(record)
         for key in totals:
             totals[key] += record[key]
@@ -43,8 +44,9 @@ def main() -> int:
           f"ok={totals['ok']} occluded={totals['occluded']} other={totals['other']}")
     for index, record in enumerate(records, 1):
         print("interval={index} calls={calls} flushes={flushes} ok={ok} "
-              "occluded={occluded} other={other} last_hr={hr} target_fps={fps:g}".format(
-                  index=index, **record))
+              "occluded={occluded} other={other} last_hr={hr} target_fps={fps:g} "
+              "elapsed_ms={elapsed:g} calls_per_sec={rate}".format(
+                  index=index, rate=(f"{record['calls'] * 1000 / record['elapsed']:.1f}" if record["elapsed"] > 0 else "n/a"), **record))
     return 0
 
 
