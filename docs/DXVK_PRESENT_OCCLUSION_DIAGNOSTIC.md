@@ -1,10 +1,11 @@
-# DXVK D3D11 Present-Occlusion Diagnostic
+# DXVK D3D11 Present-Occlusion Diagnostic (Historical)
 
 ## Purpose and source identity
 
-This is a one-run diagnostic for Shape of Dreams (Steam AppID 2444750). It
-answers whether the application continues high-rate D3D11 rendering while DXVK
-returns `DXGI_STATUS_OCCLUDED` after XWayland focus loss.
+This diagnostic was completed successfully on December 8, 2026. It established
+that Shape of Dreams continues high-rate D3D11 rendering while DXVK returns
+`DXGI_STATUS_OCCLUDED` after XWayland focus loss. The current source fix and
+future test procedure are in `DXVK_OCCLUDED_PRESENT_BACKPRESSURE.md`.
 
 Target source is exactly GloriousEggroll/dxvk commit
 `ac01fcec0d7d0ecd526694bcf6bbe1dd51f4e7b6`, recorded by the installed
@@ -25,12 +26,12 @@ to a different DXVK tree without re-review.
 5. The present worker contains DXVK's present-wait and target-time pacing.
    Therefore that pacing is not reached by the unavailable-image Present call.
 
-This proves the candidate path statically. It does not prove the game's runtime
-call rate; the patch measures that missing fact.
+The later runtime capture proved the call-rate mechanism. This document remains
+as the source of the bounded instrumentation rationale.
 
 ## Instrumentation
 
-`patches/dxvk-v3.2-24-d3d11-present-occlusion-diagnostic.patch` changes only
+`patches/dxvk-v3.2-24-d3d11-occluded-present-backpressure.patch` changes only
 `src/d3d11/d3d11_swapchain.{h,cpp}`. It adds relaxed atomic counters for:
 
 - D3D11 `Present` calls;
@@ -38,8 +39,10 @@ call rate; the patch measures that missing fact.
 - `S_OK`, `DXGI_STATUS_OCCLUDED`, and other HRESULT returns.
 
 It emits `SODDIAG d3d11-present` on an HRESULT transition and then no more than
-once per second per swapchain. It neither delays, retries, changes the return
-value, changes frame-latency signaling, nor adds Vulkan API tracing.
+once per second per swapchain. The instrumentation itself does not retry,
+change the return value, change frame-latency signaling, or add Vulkan API
+tracing. The later backpressure correction adds the narrowly scoped delay
+documented in `DXVK_OCCLUDED_PRESENT_BACKPRESSURE.md`.
 
 `tools/summarize_present_diagnostic.py` parses only those bounded records.
 
@@ -50,7 +53,7 @@ This section is a procedure proposal, not authorization to act.
 1. With the game stopped, verify the exact Proton tool directory, target DXVK
    source SHA, prefix path, and SHA-256 of the prefix's active `d3d11.dll`.
    Preserve a byte-identical backup outside the prefix and record its hash.
-2. Build only this exact DXVK revision with the diagnostic patch. Verify the
+2. Build only this exact DXVK revision with the backpressure patch. Verify the
    produced `d3d11.dll` identity; do not alter `dxgi.dll`.
 3. Substitute only that one DLL in the AppID 2444750 prefix while the game is
    stopped. Keep the original beside the verified backup, never delete it.
