@@ -102,16 +102,48 @@ delays. This remains an unbuilt, unverified candidate.
 
 ## Current owner
 
-Forge.
+Qwen (multi-log parser milestone); Forge retains project history.
+
+## Qwen multi-log parser checkpoint — 2026-12-09
+
+Reason authorized a narrow offline mission in the new Qwen worktree at
+`/home/reason/Projects/QwenProjects/ShapeOfDreams-XWaylandFocus`, branch
+`qwen/shape-of-dreams-native-wayland`, incoming Forge SHA
+`5b82780889f95b52cf93563016f6dc83b693f077`.
+
+Completed and verified (offline, no builds/installs/game launches):
+
+- `tools/summarize_present_diagnostic.py` now accepts one or more log files.
+  A separate `d3d11.log` and `dxgi.log` can be passed together; a single
+  combined log still works unchanged. Both record families are merged in
+  argument order but printed separately, with rates derived from each
+  record's measured `elapsed_ns`. Missing/invalid paths exit non-zero with an
+  explicit error instead of silently omitting evidence.
+- The previously added unrun test
+  `test_merges_separate_d3d11_and_dxgi_log_files` was executed and passes; the
+  full lightweight suite ran green: **15/15 tests OK** (`python3 -m unittest
+  discover -s tests`). This supersedes the earlier "14/14 before final WIP"
+  state.
+- Manual runtime checks confirmed: two-file invocation merges both families;
+  single combined file still parses; no arguments prints usage (exit 2); a
+  nonexistent path is reported and exits 2 without partial output.
+- The runbook `docs/NATIVE_WAYLAND_PRESENT_DIAGNOSTIC.md` step 6 now documents
+  the two-log invocation `<d3d11-log> [dxgi-log]`, warns that only one family
+  in the summary means half the evidence was lost, and notes single-file
+  backward compatibility. The runbook structural tests still pass against it.
+
+Checkpoint: `62b950734f96af5f0a80662c80a8cdf4e20c13b8`, verified identical on
+local HEAD, `handoff`, and `github`. The XWayland patch stack was not touched;
+the diagnostic and candidate patches were NOT applied together (they remain
+alternative second patches).
 
 ## Next action
 
-One potential next action: resume this same milestone by implementing
-multi-file summarization for separate `d3d11.log` and `dxgi.log` inputs,
-updating the runbook invocation, and running the lightweight verification.
-Only after that checkpoint may Reason separately authorize the two-DLL build,
-temporary-tool installation, and controlled capture. Steam was not restarted,
-the selection and launch options were not changed, and no game run occurred.
+One potential next action: Reason separately authorizes the two-DLL diagnostic
+build, temporary-tool installation, and controlled 8 s focused / 12 s other-
+workspace / 8 s refocused native-Wayland capture per the corrected runbook.
+Steam was not restarted, launch options were not changed, and no game run
+occurred in this mission.
 
 ## Important constraints
 
