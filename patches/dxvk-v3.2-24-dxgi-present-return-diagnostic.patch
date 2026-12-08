@@ -1,0 +1,128 @@
+--- a/src/dxgi/dxgi_swapchain.h
++++ b/src/dxgi/dxgi_swapchain.h
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include <atomic>
+ #include <memory>
+ #include <mutex>
+ 
+@@ -208,6 +209,15 @@
+     uint32_t                        m_frameRateSyncInterval = 0u;
+     bool                            m_is_d3d12;
+ 
++    std::atomic<uint64_t>           m_diagPresentReturnCalls = 0;
++    std::atomic<uint64_t>           m_diagPresentReturnSuccesses = 0;
++    std::atomic<uint64_t>           m_diagPresentReturnOccluded = 0;
++    std::atomic<uint64_t>           m_diagPresentReturnOther = 0;
++    std::atomic<uint64_t>           m_diagPresentReturnWsiOccluded = 0;
++    std::atomic<uint64_t>           m_diagPresentReturnMinimized = 0;
++    std::atomic<int64_t>            m_diagPresentReturnNextReportNs = 0;
++    std::atomic<int32_t>            m_diagPresentReturnLastResult = S_OK;
++
+     DXGI_COLOR_SPACE_TYPE           m_colorSpace = DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709;
+     DXGI_MODE_ROTATION              m_rotation = DXGI_MODE_ROTATION_IDENTITY;
+     DXGI_RGBA                       m_backgroundColor = {};
+@@ -261,6 +271,8 @@
+     void UpdateTargetFrameRate(
+             UINT                    SyncInterval);
+ 
++    void RecordDiagnosticPresentReturn(HRESULT result, bool wsiOccluded, bool minimized);
++
+     HRESULT STDMETHODCALLTYPE PresentBase(
+             UINT                      SyncInterval,
+             UINT                      PresentFlags,
+--- a/src/dxgi/dxgi_swapchain.cpp
++++ b/src/dxgi/dxgi_swapchain.cpp
+@@ -4,6 +4,8 @@
+ 
+ #include "../util/util_misc.h"
+ 
++#include <chrono>
++
+ #include <d3d12.h>
+ 
+ namespace dxvk {
+@@ -348,9 +350,15 @@
+     if (SyncInterval > 4)
+       return DXGI_ERROR_INVALID_CALL;
+ 
+-    if ((m_desc.SwapEffect == DXGI_SWAP_EFFECT_DISCARD || m_desc.SwapEffect == DXGI_SWAP_EFFECT_SEQUENTIAL) && wsi::isMinimized(m_window))
+-      return DXGI_STATUS_OCCLUDED;
+-    bool occluded = !m_descFs.Windowed && wsi::isOccluded(m_window) && !wsi::isMinimized(m_window);
++    const bool minimized = wsi::isMinimized(m_window);
++    const bool occluded = !minimized && !m_descFs.Windowed && wsi::isOccluded(m_window);
++    auto recordAndReturn = [this, occluded, minimized] (HRESULT result) {
++      RecordDiagnosticPresentReturn(result, occluded, minimized);
++      return result;
++    };
++
++    if ((m_desc.SwapEffect == DXGI_SWAP_EFFECT_DISCARD || m_desc.SwapEffect == DXGI_SWAP_EFFECT_SEQUENTIAL) && minimized)
++      return recordAndReturn(DXGI_STATUS_OCCLUDED);
+ 
+     auto options = m_factory->GetOptions();
+ 
+@@ -371,7 +379,7 @@
+     }
+ 
+     if (PresentFlags & DXGI_PRESENT_TEST)
+-      return hr == S_OK && occluded ? DXGI_STATUS_OCCLUDED : hr;
++      return recordAndReturn(hr == S_OK && occluded ? DXGI_STATUS_OCCLUDED : hr);
+ 
+     if (hr == S_OK) {
+ 
+@@ -401,7 +409,53 @@
+       }
+     }
+ 
+-    return hr;
++    return recordAndReturn(hr);
++  }
++
++
++  void DxgiSwapChain::RecordDiagnosticPresentReturn(
++          HRESULT result,
++          bool    wsiOccluded,
++          bool    minimized) {
++    m_diagPresentReturnCalls.fetch_add(1, std::memory_order_relaxed);
++
++    if (result == S_OK)
++      m_diagPresentReturnSuccesses.fetch_add(1, std::memory_order_relaxed);
++    else if (result == DXGI_STATUS_OCCLUDED)
++      m_diagPresentReturnOccluded.fetch_add(1, std::memory_order_relaxed);
++    else
++      m_diagPresentReturnOther.fetch_add(1, std::memory_order_relaxed);
++
++    if (wsiOccluded)
++      m_diagPresentReturnWsiOccluded.fetch_add(1, std::memory_order_relaxed);
++    if (minimized)
++      m_diagPresentReturnMinimized.fetch_add(1, std::memory_order_relaxed);
++
++    const auto now = std::chrono::duration_cast<std::chrono::nanoseconds>(
++      std::chrono::steady_clock::now().time_since_epoch()).count();
++    const bool transition = m_diagPresentReturnLastResult.exchange(int32_t(result),
++      std::memory_order_relaxed) != int32_t(result);
++
++    int64_t next = m_diagPresentReturnNextReportNs.load(std::memory_order_relaxed);
++    if (!transition && now < next)
++      return;
++
++    if (!transition && !m_diagPresentReturnNextReportNs.compare_exchange_strong(next,
++        now + 1000000000ll, std::memory_order_relaxed))
++      return;
++
++    if (transition)
++      m_diagPresentReturnNextReportNs.store(now + 1000000000ll, std::memory_order_relaxed);
++
++    Logger::info(str::format("SODDIAG dxgi-present-return calls=",
++      m_diagPresentReturnCalls.exchange(0, std::memory_order_relaxed),
++      " ok=", m_diagPresentReturnSuccesses.exchange(0, std::memory_order_relaxed),
++      " occluded=", m_diagPresentReturnOccluded.exchange(0, std::memory_order_relaxed),
++      " other=", m_diagPresentReturnOther.exchange(0, std::memory_order_relaxed),
++      " wsi_occluded=", m_diagPresentReturnWsiOccluded.exchange(0, std::memory_order_relaxed),
++      " minimized=", m_diagPresentReturnMinimized.exchange(0, std::memory_order_relaxed),
++      " last_hr=", int32_t(result),
++      " frame_rate_option=", m_frameRateOption));
+   }
+   
+   

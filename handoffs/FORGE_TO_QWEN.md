@@ -1,5 +1,35 @@
 # Forge -> Qwen Handoff
 
+## 2026-12-08 — Native Wine-Wayland outer-DXGI diagnostic prepared
+
+- Original deliverable: establish the native Wine-Wayland workspace-switch GPU
+  runaway without repeating the successful XWayland investigation or altering
+  the installed custom tool.
+- Static finding: Proton's Windows `d3d11.dll` is compiled with DXVK Win32
+  WSI. `Win32WsiDriver::isOccluded` follows `GetForegroundWindow` after a
+  100 ms delay. `DxgiSwapChain::PresentBase` can still call the inner
+  presenter successfully and only then return `DXGI_STATUS_OCCLUDED` for a
+  fullscreen, non-foreground window. The verified XWayland fix only paces
+  inner `VK_NOT_READY`, so it does not cover this possible focus-only route.
+- Status: this is the leading source-supported mechanism, not a runtime
+  conclusion. Available evidence has no native-Wayland Present return,
+  flush-rate, or Wine focus trace. No Wine/DXVK runtime behavior was changed.
+- Prepared: `patches/dxvk-v3.2-24-dxgi-present-return-diagnostic.patch` adds
+  bounded outer-DXGI return, WSI-occluded, minimized, and configured-limit
+  counters; it introduces no wait or return-value change. The existing
+  summarizer now prints inner D3D11 and outer DXGI records separately.
+- Source verification: four Python tests passed; the diagnostic patch applies
+  cleanly to pristine DXVK `ac01fcec0d7d0ecd526694bcf6bbe1dd51f4e7b6`.
+  No build, DLL install, Steam change, game launch, or GPU measurement ran.
+- Remaining acceptance: an owner-authorized isolated diagnostic-tool build and
+  8 s focused / 12 s different-workspace / 8 s refocused capture must measure
+  both `SODDIAG` record families, Wine keyboard/window-state events, and GPU
+  power/utilization. Procedure and decision table:
+  `docs/NATIVE_WAYLAND_PRESENT_DIAGNOSTIC.md`.
+- One potential next action: authorize that contained diagnostic build and
+  native-Wayland capture; do not implement an outer-occlusion pacing fix until
+  its result is known.
+
 ## 2026-12-08 — GE-Proton11-17-SoD-Fix installed offline-verified
 
 - Original deliverable: install the Sol-runtime-verified backpressure DLL as a

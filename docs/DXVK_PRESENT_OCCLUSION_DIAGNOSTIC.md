@@ -44,7 +44,9 @@ change the return value, change frame-latency signaling, or add Vulkan API
 tracing. The later backpressure correction adds the narrowly scoped delay
 documented in `DXVK_OCCLUDED_PRESENT_BACKPRESSURE.md`.
 
-`tools/summarize_present_diagnostic.py` parses only those bounded records.
+`tools/summarize_present_diagnostic.py` parses those bounded inner-D3D11
+records. The later native-Wayland diagnostic also recognizes its separate
+outer-DXGI return records; see `NATIVE_WAYLAND_PRESENT_DIAGNOSTIC.md`.
 
 ## Future authorized procedure
 
