@@ -81,21 +81,26 @@ The 340 W observation alone cannot distinguish those cases.
 
 `patches/dxvk-v3.2-24-dxgi-present-return-diagnostic.patch` is a separate,
 reversible patch for the same DXVK revision. It adds no wait, retry, state
-change, or return-value change. It only records the result returned by
-`DxgiSwapChain::PresentBase` at a transition and then at most once per second
+change, or return-value change. It records the result returned by
+`DxgiSwapChain::PresentBase`, the independent Win32/WSI state used to derive
+that result, and the actual duration of each counter interval. A record is
+emitted on a result/window-state transition and then at most once per second
 per swapchain:
 
 ```
-SODDIAG dxgi-present-return calls=... ok=... occluded=... other=...
-  wsi_occluded=... minimized=... last_hr=... frame_rate_option=...
+SODDIAG dxgi-present-return elapsed_ns=... calls=... ok=... occluded=...
+  other=... windowed=... foreground=... wsi_occluded=... minimized=...
+  last_windowed=... last_foreground=... last_wsi_occluded=...
+  last_minimized=... last_hr=... frame_rate_option=...
 ```
 
 It must be applied in addition to the existing
 `dxvk-v3.2-24-d3d11-occluded-present-backpressure.patch`. The existing inner
 `SODDIAG d3d11-present` line reports pre-acquire flushes, inner successes,
-inner `VK_NOT_READY` mappings, and the actual target FPS. The extended
-`tools/summarize_present_diagnostic.py` prints both record families without
-mixing them.
+inner `VK_NOT_READY` mappings, the actual target FPS, and `elapsed_ns` for the
+same rate calculation. `tools/summarize_present_diagnostic.py` prints both
+record families without mixing them and derives call/flush rates from each
+record's measured duration rather than assuming one-second buckets.
 
 The diagnostic overhead is atomic counter updates per DXGI present plus one
 bounded log record per second or result transition. It does not trace Vulkan
@@ -110,22 +115,28 @@ is prepared but deliberately not built or deployed. It is to be considered
 only if the diagnostic records the first decision-table row below.
 
 The candidate adds an optional private `IDXGIVkSwapChain4` interface. The DXGI
-front end forwards its already-computed, non-test fullscreen-occlusion state
-to the D3D11 presenter before calling `Present`. D3D11 atomically stores that
-state and uses it in the existing pre-`EndFrame`/`ExecuteFlush` wait condition:
+front end forwards foreground and fullscreen-occlusion state on each real
+present before calling the D3D11 presenter. D3D11 uses a narrow latch in the
+existing pre-`EndFrame`/`ExecuteFlush` wait condition:
 
 - Outer focus occlusion and existing `VK_NOT_READY` state share one 50 ms
   wait, so the two conditions cannot create two serial sleeps.
-- The state is cleared on the first foreground real present, allowing the
-  next pre-flush path to run without a deliberate delay.
+- A non-foreground fullscreen occlusion arms the latch. DXGI's subsequent
+  `SetFullscreenState(FALSE)` / `m_descFs.Windowed = TRUE` transition does not
+  clear it, so the candidate does not throttle only the first occluded frame.
+- The first foreground real present clears the latch before D3D11 presents,
+  allowing that pre-flush path to run without a deliberate delay.
 - Present-test calls do not arm the state. Presenters that do not implement
   the private extension continue on their existing path.
 
 This is materially narrower than sleeping in `DxgiSwapChain::PresentBase`: it
 is D3D11-only, occurs before newly recorded rendering is submitted, and shares
-the proven unavailable-surface backpressure point. It still affects all D3D11
-fullscreen applications for which Wine reports the window non-foreground, so
-it remains a candidate rather than a claimed fix.
+the proven unavailable-surface backpressure point. A swapchain that begins in
+windowed/borderless mode and never produces a fullscreen occlusion does not arm
+the latch; this avoids a global "every non-foreground window" policy. If the
+capture shows Shape of Dreams is windowed before the runaway and never passes
+through the fullscreen-occluded state, this candidate is not justified and a
+broader policy must not be inferred from source inspection alone.
 
 The diagnostic patch and the correction candidate are alternative second
 patches on top of the existing XWayland backpressure patch; both edit
@@ -139,7 +150,9 @@ select a compatibility tool, alter launch options, or launch the game.
 
 1. From this Forge checkout, first run the source-level tests. Then, in a
    separate clean DXVK checkout at `ac01fcec0d7d0ecd526694bcf6bbe1dd51f4e7b6`,
-   apply the two Forge patch files and build:
+   verify `git rev-parse HEAD`, apply the existing XWayland patch followed by
+   the diagnostic patch, and make one x64-only build. Both diagnostic DLLs
+   must come from this same source tree, patch set, and build invocation:
 
    ```sh
    # Forge checkout
@@ -153,14 +166,55 @@ select a compatibility tool, alter launch options, or launch the game.
    ./package-release.sh shapeofdreams-native-wayland-diagnostic <approved-output-dir> --no-package --64-only
    ```
 
-   The build is intentionally not part of this milestone.
+   The build is intentionally not part of this milestone. Its expected outputs
+   are `<approved-output-dir>/dxvk-shapeofdreams-native-wayland-diagnostic/x64/d3d11.dll`
+   and `x64/dxgi.dll`; neither may be taken from a different checkout or build.
 
-2. Put the resulting x64 `d3d11.dll` in a new, separately named diagnostic
-   compatibility tool derived from `GE-Proton11-17-SoD-Fix`. Do not overwrite
-   that working tool. Hash the diagnostic DLL, preserve the parent DLL hash,
-   and use the new tool only after Steam discovers it.
+2. Before staging, verify both PE files and record a manifest. `file` must
+   identify both as x86-64 PE DLLs. `objdump -p` must parse each file, list its
+   imports, and expose its export table. Compare normalized export names and
+   imported DLL names with the corresponding x64 DLLs in
+   `GE-Proton11-17-SoD-Fix`; investigate any unexpected ABI-surface change.
+   Record the embedded DXVK version string and SHA-256 for both files:
 
-3. Preserve the currently observed launch options, then add only temporary
+   ```sh
+   diag_build=<approved-output-dir>/dxvk-shapeofdreams-native-wayland-diagnostic/x64
+   parent_dxvk=/home/reason/.local/share/Steam/compatibilitytools.d/GE-Proton11-17-SoD-Fix/files/lib/wine/dxvk/x86_64-windows
+   file "$diag_build/d3d11.dll" "$diag_build/dxgi.dll"
+   objdump -p "$diag_build/d3d11.dll" > <approved-receipt-dir>/d3d11.objdump.txt
+   objdump -p "$diag_build/dxgi.dll" > <approved-receipt-dir>/dxgi.objdump.txt
+   strings -a "$diag_build/d3d11.dll" | rg 'DXVK|v3\.2' > <approved-receipt-dir>/d3d11.version.txt
+   strings -a "$diag_build/dxgi.dll" | rg 'DXVK|v3\.2' > <approved-receipt-dir>/dxgi.version.txt
+   sha256sum "$diag_build/d3d11.dll" "$diag_build/dxgi.dll" > <approved-receipt-dir>/SHA256SUMS
+   objdump -p "$parent_dxvk/d3d11.dll" > <approved-receipt-dir>/parent-d3d11.objdump.txt
+   objdump -p "$parent_dxvk/dxgi.dll" > <approved-receipt-dir>/parent-dxgi.objdump.txt
+   ```
+
+   `objdump -p` receipts cover PE header versions, exports, and imports; the
+   `strings` receipts establish the embedded DXVK version text. Normalize
+   addresses and ordinals when comparing names rather than comparing raw
+   `objdump` files byte-for-byte.
+
+3. Create a reflinked temporary copy of `GE-Proton11-17-SoD-Fix` outside its
+   final path, with no hardlinks or symlinks to the parent. Replace both x64
+   diagnostic DLLs:
+
+   - `files/lib/wine/dxvk/x86_64-windows/d3d11.dll`
+   - `files/lib/wine/dxvk/x86_64-windows/dxgi.dll`
+
+   Use the matching `x64/d3d11.dll` and `x64/dxgi.dll` above. Give the copy the
+   unique internal and display identity `GE-Proton11-17-SoD-NativeDiag` in
+   `compatibilitytool.vdf`, while preserving the Proton entrypoint, OS mappings,
+   and `toolmanifest.vdf`. Verify the staged hashes against `SHA256SUMS`, verify
+   the original `GE-Proton11-17-SoD-Fix` hashes did not change, then atomically
+   rename the fully validated temporary copy to:
+
+   `/home/reason/.local/share/Steam/compatibilitytools.d/GE-Proton11-17-SoD-NativeDiag`
+
+   Abort if that destination already exists. Do not edit the existing tool in
+   place. This future installation requires separate owner authorization.
+
+4. Preserve the currently observed launch options, then add only temporary
    diagnostic logging to the native-Wayland run:
 
    ```text
@@ -172,13 +226,13 @@ select a compatibility tool, alter launch options, or launch the game.
    diagnostic DLL actually loaded. The Wine trace should show the keyboard
    enter/leave and corresponding window-state update if that path occurs.
 
-4. Capture three contiguous intervals: 8 seconds focused, 12 seconds on a
+5. Capture three contiguous intervals: 8 seconds focused, 12 seconds on a
    different workspace without minimizing, and 8 seconds refocused. Record
    the transition times. Keep LACT's GPU power, graphics utilization, and
    clock view visible or otherwise record equivalent 1 Hz samples. Do not add
    a separate compositor rule or GPU limiter.
 
-5. Run:
+6. Run:
 
    ```sh
    python3 tools/summarize_present_diagnostic.py <the-emitted-d3d11-log>
@@ -187,19 +241,24 @@ select a compatibility tool, alter launch options, or launch the game.
    Associate the ordered one-second intervals with the three recorded time
    ranges. Keep the raw DXVK and Wine logs with the GPU samples.
 
-6. Restore the prior launch options and select `GE-Proton11-17-SoD-Fix` (or
-   the original GE-Proton) when the diagnostic tool is no longer required;
-   then remove only the separate diagnostic-tool directory after verifying its
-   path. The verified XWayland tool is never overwritten.
+7. Rollback both diagnostic DLLs: restore the prior launch options, select `GE-Proton11-17-SoD-Fix`
+   (or the original GE-Proton), fully
+   exit Steam when convenient, then remove only the temporary compatibility
+   tool directory
+   `/home/reason/.local/share/Steam/compatibilitytools.d/GE-Proton11-17-SoD-NativeDiag`.
+   There are no individual live DLLs to restore because both diagnostic DLLs
+   exist only in that derivative. Restart Steam to refresh discovery. The
+   verified XWayland tool is never overwritten.
 
 ## Decision table
 
 | Inner D3D11 record | Outer DXGI record | Interpretation | Next correction |
 | --- | --- | --- | --- |
-| `ok≈171`, flushes `≈171` | `occluded≈171`, `wsi_occluded≈171`, not minimized | Wine focus reaches DXVK; Unity continues submitting after outer occlusion | The prepared outer-occlusion candidate is applicable; build it separately and test focused pacing, hidden power, refocus, and XWayland recovery. |
-| `occluded≈20`, flushes `≈20` | `occluded≈20` | Existing unavailable-surface backpressure is active | Verify DLL/tool selection; no second native-Wayland fix is justified. |
-| `ok≈171` | `ok≈171`, `wsi_occluded=0` | Workspace switch did not produce DXVK-visible occlusion | Investigate Wine's keyboard/foreground event before any DXVK change. |
-| `calls>171` | any | Frame limiter not effective | Verify loaded configuration and limiter path before considering focus behavior. |
+| `ok≈171`, flushes `≈171` | fullscreen interval: `windowed≈0`, `foreground≈0`, `wsi_occluded≈171`, `occluded≈171`; next transition becomes windowed while still non-foreground | Wine focus reaches DXVK; inner presents succeed, outer DXGI occludes, and forced leave-fullscreen creates the reviewed lifetime case | The prepared latch candidate is applicable; build it separately and test focused pacing, hidden power, refocus, and XWayland recovery. |
+| `ok≈171`, flushes `≈171` | `windowed≈calls`, `foreground≈0`, `ok≈171`, regardless of raw WSI occlusion | Borderless/windowed inner and outer presents remain successful; the latch candidate never arms | Do not deploy the candidate; first determine whether Wine exposes a visibility signal or whether a game-scoped policy is required. |
+| `ok≈171` | `ok≈171`, `foreground≈calls`, `wsi_occluded=0` after workspace switch | Wine did not deliver a usable foreground transition | Investigate Wine keyboard/foreground events before any DXVK correction. |
+| `occluded≈20`, flushes `≈20` | any | Inner image acquisition returned `VK_NOT_READY`; the established XWayland gate is active | No second native-Wayland correction is justified. |
+| measured `call_rate_hz` materially above 171 while `target_fps=171` / `frame_rate_option=171` | any | Frame limiter is not effective | Verify loaded configuration and limiter path before considering focus behavior. |
 
 ## Compatibility risk
 
@@ -207,5 +266,12 @@ No functional Wine or DXVK behavior changes in this milestone. A future
 outer-occlusion backpressure fix would have broader compatibility risk than
 the proven `VK_NOT_READY` fix: Wine's foreground state can change for overlays,
 Alt+Tab, and ordinary focus changes even while a window is still visible.
-That fix must therefore be gated by this capture and tested for immediate
-refocus recovery, 171 FPS foreground pacing, and continued XWayland behavior.
+Once armed, the candidate deliberately retains its 50 ms gate through a
+fullscreen-to-windowed transition until Wine reports the window foreground;
+that can reduce frame rate for a still-visible but non-foreground former
+fullscreen window. It does not arm for a borderless/windowed start, uses an
+atomic flag, does not mutate state on `DXGI_PRESENT_TEST`, and clears before
+the first foreground inner present. The capture must therefore prove the
+arming sequence before deployment and a later runtime test must cover prompt
+refocus recovery, 171 FPS foreground pacing, ordinary focus changes, and the
+previously verified XWayland behavior.

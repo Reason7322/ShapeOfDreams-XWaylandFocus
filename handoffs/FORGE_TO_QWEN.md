@@ -1,5 +1,63 @@
 # Forge -> Qwen Handoff
 
+## 2026-12-08 — Allowance checkpoint, multi-log parser WIP
+
+- Five-hour allowance reached the 90% stop threshold. Engineering stopped;
+  PRODUCT INCOMPLETE.
+- Preserved completed source work: corrected bounded D3D11/DXGI instrumentation,
+  elapsed-rate parser support, fullscreen-transition latch candidate, two-DLL
+  diagnostic packaging/rollback procedure, and related structural tests.
+- Verified before the final WIP addition: 14/14 lightweight tests passed; the
+  diagnostic and candidate stacks dry-ran against exact DXVK
+  `ac01fcec0d7d0ecd526694bcf6bbe1dd51f4e7b6`; the existing XWayland patch blob
+  matched incoming checkpoint `04e671eee06fabc0c9968bbc4e449d5fbe528739`.
+- Incomplete WIP: DXVK has separate `d3d11.log` and `dxgi.log` sinks. A test
+  requiring the summarizer to accept both files was added but not run. The
+  parser and runbook still accept/document one file, so a future capture could
+  omit half the evidence.
+- No build, installation, Steam/Hyprland change, game launch, or live-tool
+  modification occurred.
+- One potential next action: continue this same milestone by implementing and
+  verifying multi-file log parsing, then update the two-log runbook invocation.
+
+## 2026-12-08 — Native Wayland diagnostic and candidate corrected
+
+- Original product goal: eliminate Shape of Dreams' background GPU runaway
+  under XWayland and native Wine Wayland without changing unrelated games or
+  system configuration. XWayland remains runtime-verified fixed; native
+  Wayland remains PRODUCT INCOMPLETE pending one controlled capture.
+- Authorized milestone completed source-only: corrected the existing
+  diagnostic and candidate review findings. No build, installation, Steam
+  change, game launch, or live-tool mutation occurred.
+- Diagnostic: both inner D3D11 and outer DXGI records now include measured
+  `elapsed_ns`. DXGI independently logs windowed, foreground, raw WSI-occluded,
+  minimized, and outer-result dimensions on state/result transitions and at
+  most once per second otherwise. The parser derives real call/flush rates and
+  preserves support for older records.
+- Candidate: replaced the per-frame fullscreen-only assignment with a latch
+  armed only by a real fullscreen occlusion, retained across
+  `SetFullscreenState(FALSE)` / windowed transition, and cleared before the
+  first foreground inner present. Borderless/windowed starts intentionally do
+  not arm it; evidence for that case must precede any broader policy. The
+  existing single 50 ms pre-flush gate and `VK_NOT_READY` behavior are intact.
+- Procedure: a future diagnostic tool must stage matching x64 `d3d11.dll` and
+  `dxgi.dll` from one pinned build into the unique
+  `GE-Proton11-17-SoD-NativeDiag` derivative, with PE architecture,
+  imports/exports/version, hashes, parent integrity, atomic install, and
+  two-DLL rollback checks.
+- Offline evidence: the full lightweight suite passed, 14 tests total; both corrected
+  patch stacks dry-ran cleanly against exact DXVK
+  `ac01fcec0d7d0ecd526694bcf6bbe1dd51f4e7b6`. Final checkpoint integrity is
+  recorded in the final Forge report.
+- Remaining acceptance: the diagnostic binaries have not been compiled or
+  installed and no native-Wayland capture exists. Candidate applicability
+  requires successful inner presents plus fullscreen outer occlusion followed
+  by the hidden fullscreen-to-windowed transition; a windowed-only successful
+  path rejects this candidate.
+- One potential next action: separately authorize the two-DLL diagnostic build,
+  temporary-tool install, and 8 s focused / 12 s other-workspace / 8 s
+  refocused capture in `docs/NATIVE_WAYLAND_PRESENT_DIAGNOSTIC.md`.
+
 ## 2026-12-08 — Native Wine-Wayland outer-DXGI diagnostic prepared
 
 - Original deliverable: establish the native Wine-Wayland workspace-switch GPU
