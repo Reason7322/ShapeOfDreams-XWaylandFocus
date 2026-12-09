@@ -1,5 +1,33 @@
 # ShapeOfDreams-XWaylandFocus - Project Status
 
+## 2026-12-09 — Qwen checkpoint: v2 freeze fix confirmed at runtime; hidden GPU power NOT fixed; combined diagnostic+v2 WIP preserved
+
+- Runtime result (Reason, v2 deployed as `GE-Proton11-17-SoD-NativeFixV2`):
+  **no freeze** on workspace switch or when moving the game to another
+  workspace — the frame-latency semaphore starvation mechanism is
+  confirmed by this outcome. However, **hidden GPU power is NOT fixed**:
+  the game still draws ~340 W when not in focus. Acceptance criteria for
+  the power issue remain unmet; PRODUCT INCOMPLETE.
+- Open question: whether the v2 minimized gate fires at all in the
+  ~340 W state (if `wsi::isMinimized` is false there, the gate never runs
+  and presents proceed unthrottled). Deciding evidence requires a
+  capture with state dimensions + present rates.
+- WIP preserved (unbuilt): combined diagnostic+v2 source tree
+  `.local/build/dxvk-diagv2-src` — pristine `ac01fcec` dxgi source +
+  verified base patch + existing dxgi-present-return diagnostic patch
+  applied cleanly, then the v2 gate (semaphore release + 50 ms pace,
+  recorded via `recordAndReturn`) layered on top. Not yet compiled; no
+  patch artifact generated yet. Its purpose: one capture answers both
+  "is the gate firing" (occluded rate while hidden) and "what state is
+  the window in" (minimized/foreground/wsi_occluded dimensions).
+- Checkpoint SHA before this note: `a28a8d6fee0b9bb91acd3e42c7871dfbefc56f07`
+  (local == handoff, verified). GitHub mirroring remains auth-blocked.
+- One potential next action: build `.local/build/dxvk-diagv2-src`,
+  generate its patch artifact + receipts, prepare a
+  `GE-Proton11-17-SoD-NativeDiagV2` deploy script, then request one
+  owner capture (8 s focused / 12 s hidden / 8 s refocused,
+  `DXVK_LOG_LEVEL=info`, GPU power sampled) to decide the next correction.
+
 ## 2026-12-09 — Qwen: v1 freeze analyzed; latency-safe v2 correction built offline
 
 Reason reported the v1 minimized early-return patch failing runtime

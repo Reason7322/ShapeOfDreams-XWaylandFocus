@@ -1,5 +1,31 @@
 # Qwen -> Forge Handoff
 
+### Addendum 2026-12-09 — runtime result: v2 fixed the freeze, NOT the hidden GPU power; combined diagnostic+v2 WIP preserved unbuilt
+
+Reason runtime-tested the deployed `GE-Proton11-17-SoD-NativeFixV2`:
+**no freeze** on workspace switch or move-to-workspace (confirms the
+frame-latency semaphore starvation mechanism), but **hidden GPU power
+still ~340 W** when not in focus. Power acceptance criteria unmet;
+PRODUCT INCOMPLETE.
+
+Open question: does the v2 minimized gate fire in the ~340 W state at
+all? If `wsi::isMinimized` is false there, presents proceed
+unthrottled and no power change is possible.
+
+WIP preserved unbuilt: `.local/build/dxvk-diagv2-src` = pristine
+`ac01fcec` dxgi source + verified base patch + the existing dxgi-present-
+return diagnostic patch (applied cleanly via GNU patch), with the v2 gate
+(release + 50 ms pace, recorded through `recordAndReturn`) layered on
+top. Not compiled; no patch artifact/receipts yet. Purpose: one capture
+yields both present rates and window-state dimensions.
+
+Pre-note checkpoint: `a28a8d6fee0b9bb91acd3e42c7871dfbefc56f07`
+(local == handoff). GitHub mirroring still auth-blocked.
+
+One potential next action: build the diagv2 tree, emit patch + receipts,
+prepare a `NativeDiagV2` deploy script, request one owner capture
+(8/12/8 s, `DXVK_LOG_LEVEL=info`, GPU power sampled).
+
 ### Addendum 2026-12-09 — v2 deployed by owner; hashes independently re-verified
 
 Reason ran `tools/deploy-nativefix-v2.sh` (after Qwen fixed two script
