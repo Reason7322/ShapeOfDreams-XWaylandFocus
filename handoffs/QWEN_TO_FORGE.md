@@ -33,3 +33,19 @@
   use the correction candidate only if its measured signature supports it.
 
 — Qwen
+
+## 2026-12-09 — Independent verification of repaired patch stacks (Qwen)
+
+Qwen completed the targeted independent check requested in
+`handoffs/SOL_TO_QWEN.md`: fresh isolated scratch clones at pinned DXVK
+`ac01fcec0d7d0ecd526694bcf6bbe1dd51f4e7b6`, one per stack (base +
+diagnostic; base + candidate). All four dry-run methods
+(`git apply --check`, GNU `patch --dry-run --batch --fuzz=0 -p1`) passed for
+base and second-stage patches; application and `git diff --check` were clean;
+the two second-stage patches were never combined. Lightweight suite: 15/15
+OK. Patch SHA-256 values match Sol's recorded hashes. No builds, installs,
+Steam changes, or game launches. Remaining acceptance is unchanged: the
+owner-authorized two-DLL diagnostic build, temporary `GE-Proton11-17-SoD-NativeDiag`
+staging, and controlled 8 s / 12 s / 8 s native-Wayland capture.
+
+— Qwen

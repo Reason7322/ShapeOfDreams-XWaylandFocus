@@ -192,3 +192,24 @@ occurred in this mission.
 - Mirror every meaningful checkpoint to the GitHub remote named github.
 - A complete checkpoint requires local HEAD, handoff, and github to have the same full SHA.
 - Preserve meaningful work with commits/checkpoints before switching agents.
+
+## Qwen independent verification of repaired patch stacks — 2026-12-09
+
+Qwen independently re-verified both Sol-regenerated second-stage patches in
+fresh isolated scratch clones of the pinned DXVK source
+`ac01fcec0d7d0ecd526694bcf6bbe1dd51f4e7b6` (shared local clone of the exact
+source import, per `handoffs/SOL_TO_QWEN.md`). For each stack, in order:
+`git rev-parse HEAD` matched the pin; the unchanged XWayland base patch
+(`0abb3a5e5721ef0f84e1503270fbe01e32951c161c568f630ff2e31770fe3b7e`) passed
+`git apply --check` and GNU `patch --dry-run --batch --fuzz=0 -p1` before
+application; then either the diagnostic
+(`91f771f7c9519827d6eda1c6b5629d0d98e73a758d8397f7c30e0168ec60eb86`) or the
+candidate (`916bf4443e50863678aaddb3cbe865feec3c3fdbbfaf106c3e933d252cd85037`)
+passed both dry-run methods and applied cleanly; `git diff --check` on the
+resulting source was clean for both. The lightweight suite ran green again:
+**15/15 tests OK**. The diagnostic and candidate were never applied to the
+same tree. No DLL builds, installs, Steam changes, or game launches occurred.
+
+**BUILT:** no. **DEPLOYED:** no. **GAME LAUNCHED:** no. The next action
+remains the owner-authorized two-DLL diagnostic build and controlled
+native-Wayland capture per `docs/NATIVE_WAYLAND_PRESENT_DIAGNOSTIC.md`.
