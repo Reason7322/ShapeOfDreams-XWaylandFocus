@@ -14,7 +14,7 @@ high GPU power draw while the game was not focused.
 
 ## The two corrections
 
-1. **Occluded-present backpressure** (XWayland path, by Forge). After an
+1. **Occluded-present backpressure** (XWayland path, by Sol 5.6). After an
    acquire returns `VK_NOT_READY`, the next present paces itself with a
    50 ms sleep before flushing, bounding repeated failed submissions to
    about 20 per second while the surface is unavailable.
