@@ -1,5 +1,19 @@
 # Qwen -> Forge Handoff
 
+### Addendum 2026-12-09 — v2 deployed by owner; hashes independently re-verified
+
+Reason ran `tools/deploy-nativefix-v2.sh` (after Qwen fixed two script
+bugs: receipt awk patterns and the Steam vdf schema — commit `a3ec59d`);
+output `DEPLOYED OK`. Qwen re-hashed the installed pair in
+`GE-Proton11-17-SoD-NativeFixV2/files/lib/wine/x86_64-windows/`:
+`d3d11.dll` `6fa6031995b14cef9a2bd81960079f2555ee16d20dac7289530b61b9f82e97a7`,
+`dxgi.dll` `88244f8bed665acc4845f3e161b1b90be9b7a7bb8a4b0fedfbbfe284bc1c4f6c`
+— identical to the build receipts. Remaining acceptance unchanged:
+owner-executed gameplay runtime test (171 FPS foreground, no freeze on
+workspace switch, sustained low hidden GPU power, reliable restoration,
+repeated transitions, post-recreation behavior). If it freezes: capture a
+Wine `+sync` trace before any further patch.
+
 ## 2026-12-09 — v1 freeze root-caused in source; latency-safe v2 built; deployment blocked by sandbox (Qwen)
 
 - Original goal: eliminate Shape of Dreams' background GPU runaway under

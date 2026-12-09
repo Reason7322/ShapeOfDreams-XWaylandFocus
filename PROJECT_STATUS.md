@@ -37,12 +37,14 @@ GPU idle 32-44 W) and authorized deployment if a real solution exists.
   (receipts `.local/build/receipts/dxvk-fix-v2-SHA256SUMS`). PE32+ x86-64,
   export surfaces identical to the diag reference pair, differs from the
   failed v1 pair. Compiled object postdates the source edit.
-- **DEPLOYED:** no — enforced sandbox is read-only under
-  `~/.local/share/Steam`, so Qwen cannot create the derivative. Owner
-  executes `tools/deploy-nativefix-v2.sh` (verifies hashes, reflink-copies
-  `Proton-GE Latest` into new `GE-Proton11-17-SoD-NativeFixV2`, replaces
-  only the x64 pair, unique Steam identity, rollback = delete directory).
-  `GE-Proton11-17-SoD-Fix`, `-NativeDiag`, `-NativeFixTest` untouched.
+- **DEPLOYED:** yes (owner-executed, 2026-12-09). Reason ran
+  `tools/deploy-nativefix-v2.sh`; output `DEPLOYED OK`. Qwen
+  independently re-hashed the installed pair: `d3d11.dll`
+  `6fa60319...97a7`, `dxgi.dll` `88244f8b...4f6c`, identical to the
+  receipts; manifest verified; `GE-Proton11-17-SoD-Fix`, `-NativeDiag`,
+  `-NativeFixTest` untouched. Rollback = delete the new derivative
+  directory. (Qwen's own sandbox is read-only under
+  `~/.local/share/Steam`, hence owner execution.)
 - **NATIVE-WAYLAND RUNTIME VERIFIED:** no. **PRODUCT INCOMPLETE** —
   unchanged: acceptance requires owner-run deployment plus a gameplay
   runtime test (171 FPS foreground, no freeze on workspace switch,
