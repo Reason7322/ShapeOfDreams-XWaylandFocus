@@ -16,8 +16,9 @@ NEW="$TOOLS/GE-Proton11-17-SoD-NativeFixV2"
 SRC="$WS/.local/build/dxvk-fix2-src/out/dxvk-shapeofdreams-native-wayland-fix-v2/x64"
 
 # 1. Verify build identity before touching anything.
-EXPECTED_D3D11=$(awk '/x64\/d3d11.dll/{print $1}' "$WS/.local/build/receipts/dxvk-fix-v2-SHA256SUMS")
-EXPECTED_DXGI=$(awk '/x64\/dxgi.dll/{print $1}' "$WS/.local/build/receipts/dxvk-fix-v2-SHA256SUMS")
+EXPECTED_D3D11=$(awk '$2 ~ /(^|\/)d3d11\.dll$/ {print $1}' "$WS/.local/build/receipts/dxvk-fix-v2-SHA256SUMS")
+EXPECTED_DXGI=$(awk '$2 ~ /(^|\/)dxgi\.dll$/ {print $1}' "$WS/.local/build/receipts/dxvk-fix-v2-SHA256SUMS")
+[ -n "$EXPECTED_D3D11" ] && [ -n "$EXPECTED_DXGI" ] || { echo "could not read expected hashes from receipts"; exit 1; }
 GOT_D3D11=$(sha256sum "$SRC/d3d11.dll" | awk '{print $1}')
 GOT_DXGI=$(sha256sum "$SRC/dxgi.dll" | awk '{print $1}')
 [ "$GOT_D3D11" = "$EXPECTED_D3D11" ] || { echo "d3d11.dll hash mismatch: $GOT_D3D11"; exit 1; }
@@ -37,9 +38,15 @@ install -m 644 "$SRC/dxgi.dll"  "$NEW/files/lib/wine/x86_64-windows/dxgi.dll"
 cat > "$NEW/compatibilitytool.vdf" <<'VDF'
 "compatibilitytools"
 {
-	"GE-Proton11-17-SoD-NativeFixV2"
+	"compat_tools"
 	{
-		"display_name"		"GE-Proton11-17-SoD-NativeFixV2"
+		"GE-Proton11-17-SoD-NativeFixV2" // Internal name of this tool
+		{
+			"install_path" "."
+			"display_name" "GE-Proton11-17-SoD-NativeFixV2"
+			"from_oslist"  "windows"
+			"to_oslist"    "linux"
+		}
 	}
 }
 VDF
