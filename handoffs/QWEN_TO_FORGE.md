@@ -1,5 +1,49 @@
 # Qwen -> Forge Handoff
 
+## 2026-12-09 — v1 freeze root-caused in source; latency-safe v2 built; deployment blocked by sandbox (Qwen)
+
+- Original goal: eliminate Shape of Dreams' background GPU runaway under
+  native Wine Wayland without freezing gameplay. v1 (effect-agnostic
+  minimized early return) failed runtime verification twice: the game
+  froze immediately on every workspace switch (main thread in
+  `ntsync_schedule`, 30 threads in ntsync, 92 in futex, GPU idle).
+- Source finding: `DxgiSwapChain::PresentBase` is the only Present entry;
+  its early return skips `D3D11SwapChain::Present`/`SyncFrameLatency`, the
+  only code releasing the frame-latency semaphore. Waitable objects exist
+  only on flip-model swapchains, so upstream's legacy-only gate could
+  never starve one — v1's effect-agnostic gate did. This explains the
+  freeze and reconciles RUN2 (pre-recreation health, post-recreation
+  runaway). Flagged as hypothesis: the exact blocked object is not proven;
+  if v2 freezes, capture a Wine `+sync` trace before patching again.
+- New artifact `patches/dxvk-v3.2-24-dxgi-minimized-early-return-v2.patch`
+  (SHA-256 `935a2de13d5df02d51ed8d6f199085cbe28a0812bfeccad63ee4773166f48fb9`):
+  same gate, plus flag-guarded `ReleaseSemaphore`/`CloseHandle` of the
+  frame-latency event per skipped present and a 50 ms pace matching the
+  verified XWayland patch. Stateless; stacks on the unchanged base patch
+  (`0abb3a5e...fe3b7e`). v1 patch preserved untouched.
+- Tests: `tests/test_dxgi_minimized_early_return_v2_patch.py` (4 tests);
+  suite **23/23 OK**. Patch verified by dry-run and application against
+  pristine source; result byte-matches the build tree.
+- **BUILT:** yes — `.local/build/dxvk-fix2-src/out/dxvk-shapeofdreams-
+  native-wayland-fix-v2/x64/`: `d3d11.dll`
+  `6fa6031995b14cef9a2bd81960079f2555ee16d20dac7289530b61b9f82e97a7`,
+  `dxgi.dll` `88244f8bed665acc4845f3e161b1b90be9b7a7bb8a4b0fedfbbfe284bc1c4f6c`
+  (receipts `.local/build/receipts/dxvk-fix-v2-SHA256SUMS`). PE32+ x86-64,
+  exports identical to the diag reference pair.
+- **DEPLOYED:** no — enforced sandbox is read-only under
+  `~/.local/share/Steam`. Owner runs `tools/deploy-nativefix-v2.sh`
+  (hash-verified reflink copy into new `GE-Proton11-17-SoD-NativeFixV2`;
+  existing derivatives untouched; rollback = delete the directory).
+- Remaining acceptance: owner-executed deployment + gameplay runtime test
+  (171 FPS foreground, no freeze on workspace switch, sustained low hidden
+  GPU power, reliable restoration, repeated transitions, post-recreation
+  behavior) per `docs/DXVK_MINIMIZED_EARLY_RETURN_V2.md`.
+- One potential next action: Reason runs the deploy script and the
+  gameplay test; if it freezes, collect a Wine `+sync` trace instead of
+  patching blind.
+
+— Qwen
+
 ## 2026-12-09 — Minimized early-return correction implemented and built offline (Qwen)
 
 - Original goal: eliminate Shape of Dreams' background GPU runaway under both

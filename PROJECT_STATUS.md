@@ -1,5 +1,59 @@
 # ShapeOfDreams-XWaylandFocus - Project Status
 
+## 2026-12-09 — Qwen: v1 freeze analyzed; latency-safe v2 correction built offline
+
+Reason reported the v1 minimized early-return patch failing runtime
+verification twice (game froze immediately on every workspace switch;
+main thread in `ntsync_schedule`, 30 threads in ntsync, 92 in futex,
+GPU idle 32-44 W) and authorized deployment if a real solution exists.
+
+- Failure analysis (source + runtime evidence, documented in
+  `docs/DXVK_MINIMIZED_EARLY_RETURN_V2.md`): v1's effect-agnostic early
+  return in `DxgiSwapChain::PresentBase` skips the only code path that
+  releases the frame-latency semaphore (`SyncFrameLatency` via
+  `D3D11SwapChain::Present`). Flip-model swapchains with waitable objects
+  therefore drain their count and block permanently — upstream's
+  legacy-effect-only gate could never expose this because waitable
+  objects are flip-model-only. This reconciles all prior observations
+  (RUN2 pre-recreation health, post-recreation runaway, v1 freeze).
+  Caveat: which exact object blocked is a hypothesis, not proven; if v2
+  freezes, the next step is a Wine `+sync` trace, not another blind patch.
+- New correction `patches/dxvk-v3.2-24-dxgi-minimized-early-return-v2.patch`
+  (SHA-256 `935a2de13d5df02d51ed8d6f199085cbe28a0812bfeccad63ee4773166f48fb9`):
+  same effect-agnostic gate, but it releases the frame-latency semaphore
+  once per skipped present (flag-guarded, handle closed) and paces the
+  hidden loop with the same 50 ms sleep as the verified XWayland patch.
+  Stateless; stacks on the unchanged verified base patch
+  (`0abb3a5e...fe3b7e`, hash re-confirmed). v1 patch preserved untouched.
+- Tests: new `tests/test_dxgi_minimized_early_return_v2_patch.py` (4
+  tests); full lightweight suite **23/23 OK**. Patch dry-run + applied
+  against pristine `ac01fcec`-state source; result byte-matches the build
+  tree.
+- **BUILT:** yes, from `.local/build/dxvk-fix2-src` (pristine
+  `dxgi_swapchain.cpp` + base patch + v2; d3d11 side byte-identical to the
+  verified tree): `out/dxvk-shapeofdreams-native-wayland-fix-v2/x64/`
+  `d3d11.dll` SHA-256 `6fa6031995b14cef9a2bd81960079f2555ee16d20dac7289530b61b9f82e97a7`,
+  `dxgi.dll` SHA-256 `88244f8bed665acc4845f3e161b1b90be9b7a7bb8a4b0fedfbbfe284bc1c4f6c`
+  (receipts `.local/build/receipts/dxvk-fix-v2-SHA256SUMS`). PE32+ x86-64,
+  export surfaces identical to the diag reference pair, differs from the
+  failed v1 pair. Compiled object postdates the source edit.
+- **DEPLOYED:** no — enforced sandbox is read-only under
+  `~/.local/share/Steam`, so Qwen cannot create the derivative. Owner
+  executes `tools/deploy-nativefix-v2.sh` (verifies hashes, reflink-copies
+  `Proton-GE Latest` into new `GE-Proton11-17-SoD-NativeFixV2`, replaces
+  only the x64 pair, unique Steam identity, rollback = delete directory).
+  `GE-Proton11-17-SoD-Fix`, `-NativeDiag`, `-NativeFixTest` untouched.
+- **NATIVE-WAYLAND RUNTIME VERIFIED:** no. **PRODUCT INCOMPLETE** —
+  unchanged: acceptance requires owner-run deployment plus a gameplay
+  runtime test (171 FPS foreground, no freeze on workspace switch,
+  sustained low hidden GPU power, reliable restoration, repeated
+  transitions, post-recreation behavior).
+
+One potential next action: Reason runs `bash
+tools/deploy-nativefix-v2.sh`, selects `GE-Proton11-17-SoD-NativeFixV2`,
+and performs the gameplay runtime test from
+`docs/DXVK_MINIMIZED_EARLY_RETURN_V2.md`.
+
 ## 2026-12-08 — Sol: repair two non-applying native-Wayland patch artifacts
 
 Reason authorized Sol to repair the diagnostic and source-only candidate
@@ -42,11 +96,14 @@ See `handoffs/SOL_TO_QWEN.md` for the receiving steps.
 
 ## Current milestone
 
-Correct the native Wine-Wayland diagnostic so one controlled capture can
-distinguish Wine foreground handling, outer DXGI occlusion, inner D3D11
-presentation, fullscreen-to-windowed transitions, and failed frame pacing.
-Review the source-only outer-occlusion candidate's state lifetime without
-changing the verified XWayland implementation or any installed tool.
+Deliver a native-Wayland DXVK correction that suppresses hidden-window GPU
+work without freezing gameplay. v1 (effect-agnostic minimized early
+return, no semaphore release) failed runtime verification twice by
+starving the frame-latency waitable object. v2 (`dxgi-minimized-early-
+return-v2`) releases the semaphore per skipped present and paces the
+hidden loop at 50 ms; it is built offline and awaiting owner-executed
+deployment plus a gameplay runtime test. See the top section and
+`docs/DXVK_MINIMIZED_EARLY_RETURN_V2.md`.
 
 ## Product state
 

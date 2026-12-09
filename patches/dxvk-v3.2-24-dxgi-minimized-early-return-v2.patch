@@ -1,0 +1,34 @@
+diff --git a/src/dxgi/dxgi_swapchain.cpp b/src/dxgi/dxgi_swapchain.cpp
+@@ -4,6 +4,9 @@
+ 
+ #include "../util/util_misc.h"
+ 
++#include <chrono>
++#include <thread>
++
+ #include <d3d12.h>
+ 
+ namespace dxvk {
+@@ -348,8 +351,21 @@
+     if (SyncInterval > 4)
+       return DXGI_ERROR_INVALID_CALL;
+ 
+-    if ((m_desc.SwapEffect == DXGI_SWAP_EFFECT_DISCARD || m_desc.SwapEffect == DXGI_SWAP_EFFECT_SEQUENTIAL) && wsi::isMinimized(m_window))
++    if (wsi::isMinimized(m_window)) {
++      // The only other release path for the frame-latency semaphore runs
++      // inside the present skipped here; release it so applications
++      // waiting on the waitable object do not deadlock while minimized.
++      if (m_desc.Flags & DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT) {
++        if (HANDLE latencyEvent = m_presenter->GetFrameLatencyEvent()) {
++          ReleaseSemaphore(latencyEvent, 1, nullptr);
++          CloseHandle(latencyEvent);
++        }
++      }
++      // Pace the hidden render loop like the verified XWayland
++      // backpressure gate instead of returning instantly.
++      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+       return DXGI_STATUS_OCCLUDED;
++    }
+     bool occluded = !m_descFs.Windowed && wsi::isOccluded(m_window) && !wsi::isMinimized(m_window);
+ 
+     auto options = m_factory->GetOptions();
