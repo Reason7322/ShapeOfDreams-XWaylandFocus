@@ -130,5 +130,5 @@ DXVK authors (zlib), Google/Red Hat (bundled fonts, OFL). This
 repository's own artifacts (patches, tools, tests, docs) are distributed
 under the zlib/libpng license — see [LICENSE](LICENSE).
 
-Contributions: Forge (XWayland backpressure fix), Qwen (native-Wayland v2
-fix), Sol (consolidation and verification of the final installation).
+Contributions: Sol 5.6, (XWayland backpressure fix), Qwen 4 35b a3b (native-Wayland v2
+fix), GPT-6 (consolidation and verification of the final installation).
