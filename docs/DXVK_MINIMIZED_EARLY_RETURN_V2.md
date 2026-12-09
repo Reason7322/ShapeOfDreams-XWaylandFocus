@@ -124,23 +124,48 @@ Design points:
 
 ## Deployment (owner-executed)
 
-`tools/deploy-nativefix-v2.sh` reflink-copies `Proton-GE Latest` into a
-new `GE-Proton11-17-SoD-NativeFixV2` derivative, replaces only the x64
-`d3d11.dll`/`dxgi.dll`, verifies hashes before and after, and sets the
-unique Steam identity. Rollback = delete that directory and select
-`GE-Proton11-17-SoD-Fix`. Existing derivatives (`-SoD-Fix`,
-`-SoD-NativeDiag`, `-SoD-NativeFixTest`) are untouched.
+**2026-12-09 correction:** the original v2 deployment script installed into
+`files/lib/wine/x86_64-windows/`, but GE-Proton11-17's `proton` script loads
+the DXVK pair from `files/lib/wine/dxvk/<arch>/` (`arch_pe_dir("wine/dxvk",
+...)`, proton-script lines 789-790 and 1550-1553; same path as documented in
+the SoD-Fix install receipt). The earlier `GE-Proton11-17-SoD-NativeFixV2`
+test therefore ran STOCK DXVK, not the custom pair; the observed "no freeze"
+result proved nothing about v2, and the continued GPU runaway does not prove
+v2 failed. The corrected script now:
+
+- uses the verified `GE-Proton11-17-SoD-Fix` derivative as parent, so its
+  Wine baseline and all other functionality are preserved; the script
+  verifies the parent's installed identities (`d3d11.dll`
+  `86e43745...f600`, `dxgi.dll` `65e326f2...6d44`) before copying,
+- reflink-copies it into a NEW separately named derivative
+  `GE-Proton11-17-SoD-NativeFixV2B` (rollback = delete that directory),
+- replaces only the x64 `d3d11.dll`/`dxgi.dll` at the correct
+  `files/lib/wine/dxvk/x86_64-windows/` path, verifies hashes before and
+  after, and sets the unique Steam identity.
+
+All existing derivatives (including the mis-placed `-NativeFixV2`) are
+untouched. The corrected script was validated end-to-end against a synthetic
+parent tree in `/tmp` (DEPLOYED OK, exact hashes at the dxvk path, refusal on
+re-run) and its read-only prechecks pass against the live Steam tree; the
+write step itself requires owner execution because Qwen's sandbox is
+read-only under `~/.local/share/Steam`.
 
 ## Runtime verification plan (requires owner authorization)
 
 1. Owner runs `bash tools/deploy-nativefix-v2.sh`, selects
-   `GE-Proton11-17-SoD-NativeFixV2` for Shape of Dreams in Steam.
+   `GE-Proton11-17-SoD-NativeFixV2B` for Shape of Dreams in Steam.
 2. Launch into actual gameplay (populated world, not the menu) at the
    established 171 FPS limit.
-3. Verify: foreground ~171 FPS; switch workspaces and stay away — no
+3. Independently confirm the prefix received the custom pair (read-only):
+   `bash tools/verify-nativefix-v2-runtime.sh` — both DLLs must hash to the
+   v2 values in `drive_c/windows/system32/`. A successful copy into the
+   Proton tool directory alone is NOT sufficient evidence.
+4. Verify: foreground ~171 FPS; switch workspaces and stay away — no
    freeze (game keeps rendering, GPU power falls toward the 44-50 W band,
    no 300+ W runaway); return — immediate restoration, no hang; repeat
    transitions; observe behavior after any swapchain recreation.
-4. Failure handling: if it freezes again, do not patch blind — capture a
+5. Failure handling: if it freezes again, do not patch blind — capture a
    Wine sync trace (`WINEDEBUG=+sync`) or a gdb backtrace of the blocked
-   main thread to identify the actual waited-on object.
+   main thread to identify the actual waited-on object. Only if the
+   correctly deployed v2 fails, continue with the preserved combined
+   diagnostic+v2 WIP (`.local/build/dxvk-diagv2-src`).

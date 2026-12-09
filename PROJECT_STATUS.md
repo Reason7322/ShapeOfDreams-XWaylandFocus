@@ -1,5 +1,67 @@
 # ShapeOfDreams-XWaylandFocus - Project Status
 
+## 2026-12-09 — Qwen: v2 deployment-path error confirmed and corrected; owner deployment + runtime test pending
+
+**Deployment error (confirmed independently; supersedes the runtime claim
+in the entry below).** The owner-executed v2 deployment used
+`tools/deploy-nativefix-v2.sh`, which installed the custom pair into
+`files/lib/wine/x86_64-windows/`. GE-Proton11-17's `proton` script actually
+loads the DXVK pair from `files/lib/wine/dxvk/<arch>/` (`arch_pe_dir(
+"wine/dxvk", ...)`, proton-script lines 789-790 and 1550-1553; same path as
+documented in the SoD-Fix install receipt). Live check: the
+`GE-Proton11-17-SoD-NativeFixV2` derivative's `dxvk/x86_64-windows/` still
+holds the STOCK pair (`d3d11.dll` `532a5aa9...`, `dxgi.dll` `65e326f2...` =
+base identities), while the custom v2 pair sits unused in the wrong
+directory. The game prefix (`compatdata/2444750`) currently holds the
+SoD-Fix pair (`86e43745...`/`65e326f2...`), i.e. the last
+prefix-writing launch used `-SoD-Fix`. Therefore the earlier "v2 no longer
+freezes" observation did NOT involve the v2 DLLs, and the continued ~340 W
+hidden power draw does not prove v2 failed. Sol's independent finding is
+confirmed.
+
+**Correction implemented (CODED; offline-TESTED; not yet DEPLOYED).**
+
+- `tools/deploy-nativefix-v2.sh` corrected: parent is now the verified
+  `GE-Proton11-17-SoD-Fix` derivative (script verifies its installed
+  identities `86e43745...`/`65e326f2...` before copying); installs the
+  SAME v2 pair into the correct `files/lib/wine/dxvk/x86_64-windows/` path
+  of a NEW separately named derivative
+  `GE-Proton11-17-SoD-NativeFixV2B`; unique Steam identity; pre/post hash
+  verification; `SOD_TOOLS` env override added for synthetic testing. All
+  existing derivatives (including the mis-placed `-NativeFixV2`) preserved
+  untouched.
+- Reused the already-built v2 pair without rebuilding: `d3d11.dll`
+  `6fa60319...97a7`, `dxgi.dll` `88244f8b...4f6c` — re-hashed from
+  `.local/build/dxvk-fix2-src/out/dxvk-shapeofdreams-native-wayland-fix-v2/
+  x64/`, matching the receipts and Reason's pinned hashes. No genuine build
+  problem found: the source tree carries the v2 gate (ReleaseSemaphore +
+  50 ms pace) and the base backpressure patch; lightweight suite re-run
+  **23/23 OK**; v2 `d3d11.dll` binary carries the `SODDIAG d3d11-present`
+  marker. (The 23 MB vs SoD-Fix's 6.8 MB d3d11 size is unstripped offline
+  builds vs GE's stripped build, not a content difference; source diff
+  between build trees shows only the expected dxgi gate change.)
+- New `tools/verify-nativefix-v2-runtime.sh`: READ-ONLY check that the
+  game prefix's `system32` received the exact v2 pair (a copy into the
+  Proton tool directory alone is insufficient). It currently FAILS as
+  expected (prefix still holds the SoD-Fix pair); it must pass after
+  Reason deploys `-NativeFixV2B` and launches the game with it.
+- Deployment logic validated end-to-end against a synthetic parent tree in
+  `/tmp`: `DEPLOYED OK`, exact hashes at the dxvk path, re-run refused.
+  Running it against the live Steam tree passes all read-only prechecks and
+  is then blocked by the sandbox (read-only under `~/.local/share/Steam`),
+  so the owner command remains exactly:
+  `bash /home/reason/Projects/QwenProjects/ShapeOfDreams-XWaylandFocus/tools/deploy-nativefix-v2.sh`
+
+**DEPLOYED:** no — pending owner execution. **RUNTIME VERIFIED IN GAME:**
+no — PRODUCT INCOMPLETE, acceptance unchanged.
+
+One potential next action: Reason runs the deploy command above, selects
+`GE-Proton11-17-SoD-NativeFixV2B`, launches populated-world gameplay at
+the 171 FPS limit; Qwen then runs `tools/verify-nativefix-v2-runtime.sh`
+and coordinates the workspace-switch / foreground-restoration / hidden
+GPU-power test per `docs/DXVK_MINIMIZED_EARLY_RETURN_V2.md`. Only if the
+correctly deployed v2 fails, continue with the preserved combined
+diagnostic+v2 WIP (`.local/build/dxvk-diagv2-src`).
 ## 2026-12-09 — Qwen checkpoint: v2 freeze fix confirmed at runtime; hidden GPU power NOT fixed; combined diagnostic+v2 WIP preserved
 
 - Runtime result (Reason, v2 deployed as `GE-Proton11-17-SoD-NativeFixV2`):

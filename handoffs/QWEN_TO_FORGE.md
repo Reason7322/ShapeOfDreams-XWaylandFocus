@@ -1,5 +1,38 @@
 # Qwen -> Forge Handoff
 
+### Addendum 2026-12-09 — v2 deployment-path error found and corrected; awaiting owner deployment + runtime test
+
+The owner-executed v2 deployment was flawed: `tools/deploy-nativefix-v2.sh`
+installed the custom pair into `files/lib/wine/x86_64-windows/`, but
+GE-Proton11-17's `proton` script loads the DXVK pair from
+`files/lib/wine/dxvk/<arch>/`. The `-NativeFixV2` runtime test therefore
+ran STOCK DXVK (confirmed live: its `dxvk/` dir holds base identities
+`532a5aa9...`/`65e326f2...`; the game prefix holds the `-SoD-Fix` pair
+`86e43745...`/`65e326f2...`). The "v2 no freeze" observation is invalid;
+the continued ~340 W hidden draw does not prove v2 failed. Sol's finding
+confirmed independently.
+
+Corrected procedure (CODED, offline-TESTED, NOT deployed):
+`tools/deploy-nativefix-v2.sh` now uses the verified `GE-Proton11-17-
+SoD-Fix` as parent (identity-checked before copying), deploys the same v2
+pair (`6fa60319...`/`88244f8b...`, re-hashed, no rebuild needed) into the
+CORRECT dxvk path of a new derivative
+`GE-Proton11-17-SoD-NativeFixV2B`, and verifies hashes pre/post. New
+read-only `tools/verify-nativefix-v2-runtime.sh` checks the game prefix
+after launch. Script validated end-to-end on a synthetic /tmp parent; the
+live write step needs owner execution (Qwen sandbox read-only under
+Steam). All existing derivatives untouched.
+
+Do NOT redo: the deployment-path investigation (done, confirmed), v2
+artifact verification (hashes/source/tests re-checked, 23/23 OK), deploy
+script logic test (synthetic end-to-end passed).
+
+One potential next action: Reason runs
+`bash /home/reason/Projects/QwenProjects/ShapeOfDreams-XWaylandFocus/tools/deploy-nativefix-v2.sh`,
+selects `-NativeFixV2B`, launches gameplay; then prefix verification and
+the coordinated runtime test proceed per
+`docs/DXVK_MINIMIZED_EARLY_RETURN_V2.md`. Diagv2 WIP stays unbuilt unless
+the correctly deployed v2 fails.
 ### Addendum 2026-12-09 — runtime result: v2 fixed the freeze, NOT the hidden GPU power; combined diagnostic+v2 WIP preserved unbuilt
 
 Reason runtime-tested the deployed `GE-Proton11-17-SoD-NativeFixV2`:
