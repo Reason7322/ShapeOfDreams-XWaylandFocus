@@ -1,5 +1,47 @@
 # Qwen -> Forge Handoff
 
+## 2026-12-09 — Minimized early-return correction implemented and built offline (Qwen)
+
+- Original goal: eliminate Shape of Dreams' background GPU runaway under both
+  XWayland and native Wine Wayland. XWayland is runtime-verified fixed via
+  `GE-Proton11-17-SoD-Fix`; native Wayland is PRODUCT INCOMPLETE pending an
+  owner-authorized runtime capture.
+- Authorized milestone: implement and offline-verify the proposed one-line
+  DXGI correction (effect-agnostic `wsi::isMinimized` early return), keep the
+  abandoned latch candidate untouched, build the matching DLL pair, document
+  compatibility risks, and propose runtime verification. No game launch,
+  deployment, Steam/Proton/LACT change, or live-file modification.
+- Completed: new `patches/dxvk-v3.2-24-dxgi-minimized-early-return.patch`
+  (single hunk in `DxgiSwapChain::PresentBase`; gate is now
+  `if (wsi::isMinimized(m_window)) return DXGI_STATUS_OCCLUDED;`). Applied
+  on the unchanged verified base patch in isolated workspace
+  `.local/build/dxvk-fix-src` after both dry-run methods passed
+  (`git apply` itself is blocked by the pre-existing broken submodule
+  symlink; GNU `patch --forward --batch -p1` used). Built pair:
+  `out/dxvk-shapeofdreams-native-wayland-fix/x64/d3d11.dll`
+  `35023cacc7209928870d367f476a394b0e2152c8b183bf9895cc4d42f8f6d388` and
+  `dxgi.dll` `d33235cc0984626b9c9b4b90c122ebd1d92cfbb4e283d5ba97b4c81275eca2e1`
+  (receipts in `.local/build/receipts/dxvk-fix-SHA256SUMS`); PE32+ x86-64,
+  export surfaces identical to the diag reference pair.
+- Tests: new `tests/test_dxgi_minimized_early_return_patch.py` (3 tests);
+  full suite **19/19 OK**.
+- Risks documented in `docs/DXVK_MINIMIZED_EARLY_RETURN_FIX.md`: deviation
+  from documented Windows DXGI behavior for minimized flip-model swapchains;
+  frame-latency semaphore starvation while minimized (source-checked, no
+  drift, clean resume on restore); the diagnostic patch cannot stack on this
+  fix (overlapping hunk) so an instrumented capture needs a regenerated
+  combined patch; hidden-without-minimize states remain uncovered.
+- Remaining acceptance: one owner-authorized controlled native-Wayland
+  capture (8 s focused / 12 s other-workspace / 8 s refocused, GPU power
+  sampled, game confirmed foreground before start) showing hidden-phase
+  power near the 44-50 W band, no hidden `S_OK` presents, ~171/s foreground
+  resume, and no refocus hang.
+- One potential next action: Reason authorizes staging the built pair into a
+  new temporary derivative and running that capture (behavior/power-only
+  with these DLLs).
+
+— Qwen
+
 ## 2026-12-09 — Root-cause the missing diagnostic logs and correct the runbook (Qwen)
 
 - Original goal: eliminate Shape of Dreams' background GPU runaway under both

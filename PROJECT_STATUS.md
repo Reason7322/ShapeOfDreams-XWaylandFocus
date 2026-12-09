@@ -353,3 +353,52 @@ before starting, (2) sample GPU power during the run, and (3) anchor on SODDIAG
 record counts rather than raw line counts.
 
 — Qwen
+
+## DXGI minimized early-return correction implemented and built offline — 2026-12-09 (Qwen)
+
+Reason authorized implementation and offline verification of the proposed
+one-line correction for the native-Wayland background GPU runaway.
+
+- New patch artifact `patches/dxvk-v3.2-24-dxgi-minimized-early-return.patch`
+  (SHA-256 `29b742a14bdd18bd3ac9e9d6a26e6bd49a596ace1d164943fa352a07760d3e27`):
+  in `DxgiSwapChain::PresentBase`, the minimized gate loses its swap-effect
+  condition (`if (wsi::isMinimized(m_window)) return DXGI_STATUS_OCCLUDED;`),
+  restoring the hidden-state bypass for the recreated flip-model swapchain.
+  Stacks on the unchanged verified XWayland base patch
+  (`0abb3a5e...fe3b7e`, hash re-confirmed). The abandoned latch candidate
+  was not touched.
+- Isolated build workspace `.local/build/dxvk-fix-src` (copy of the diag
+  source tree, reverted to pristine `ac01fcec`, base+fix applied with GNU
+  `patch --forward --batch -p1` after both dry-runs passed; `git apply`
+  remains unusable in these trees due to the pre-existing broken submodule
+  symlink). Original diag tree and all prior artifacts untouched.
+- **BUILT:** yes. Matching pair from one tree:
+  `out/dxvk-shapeofdreams-native-wayland-fix/x64/d3d11.dll` SHA-256
+  `35023cacc7209928870d367f476a394b0e2152c8b183bf9895cc4d42f8f6d388`,
+  `dxgi.dll` SHA-256
+  `d33235cc0984626b9c9b4b90c122ebd1d92cfbb4e283d5ba97b4c81275eca2e1`
+  (receipts: `.local/build/receipts/dxvk-fix-SHA256SUMS`). Both PE32+
+  x86-64; export surfaces verified identical to the diag-built reference
+  pair. Toolchain: system mingw-w64 gcc 16.2.1, meson 1.12.1, release,
+  stripped.
+- Tests: new structural test
+  `tests/test_dxgi_minimized_early_return_patch.py` (3 tests) pins the
+  effect-agnostic gate, the single-hunk minimalism, and the absence of the
+  abandoned candidate's machinery. Full lightweight suite: **19/19 OK**
+  (`python3 -m unittest discover -s tests`).
+- Compatibility risk documented in
+  `docs/DXVK_MINIMIZED_EARLY_RETURN_FIX.md`: the fix deviates from documented
+  Windows DXGI behavior by reporting `DXGI_STATUS_OCCLUDED` for minimized
+  flip-model swapchains; frame-latency semaphore starvation while minimized
+  and clean restore behavior were source-checked (see the doc). The existing
+  diagnostic patch cannot stack on this fix (overlapping hunk); an
+  instrumented capture needs a regenerated combined patch first.
+- **DEPLOYED:** no. **GAME LAUNCHED:** no. **NATIVE-WAYLAND RUNTIME
+  VERIFIED:** no. **PRODUCT INCOMPLETE** — unchanged.
+
+One potential next action: Reason authorizes staging this pair into a new
+temporary derivative and the controlled 8/12/8 s capture with GPU power
+sampling per `docs/DXVK_MINIMIZED_EARLY_RETURN_FIX.md` (behavior/power-only
+observation, since these DLLs carry no SODDIAG records).
+
+— Qwen
