@@ -213,3 +213,40 @@ same tree. No DLL builds, installs, Steam changes, or game launches occurred.
 **BUILT:** no. **DEPLOYED:** no. **GAME LAUNCHED:** no. The next action
 remains the owner-authorized two-DLL diagnostic build and controlled
 native-Wayland capture per `docs/NATIVE_WAYLAND_PRESENT_DIAGNOSTIC.md`.
+
+## Missing diagnostic logs root-caused; runbook corrected — 2026-12-09
+
+The two diagnostic DLLs were built from `.local/build/dxvk-diag-src` at
+pinned DXVK `ac01fcec0d7d0ecd526694bcf6bbe1dd51f4e7b6` (source confirmed to
+contain the `SODDIAG` records) and staged into the installed
+`GE-Proton11-17-SoD-NativeDiag` derivative; staged hashes match the build
+receipts. A game run at 02:25 local did use that derivative and the
+`DXVK_LOG_PATH` launch option (confirmed in Steam `gameprocess_log.txt`),
+yet `.local/capture-logs` remained empty.
+
+Root cause, verified against the installed `proton` script and DXVK source:
+the GE-Proton script contains `self.env.setdefault("DXVK_LOG_LEVEL", "none")`
+("for performance, logging is disabled by default"; the `info` default applies
+only when `PROTON_LOG` is set), and DXVK's `Logger::emitMsg` opens its log
+file only on the first message that passes the level filter. With the Proton
+default, every `Logger::info` SODDIAG record is dropped and no
+`d3d11.log`/`dxgi.log` is ever created, regardless of `DXVK_LOG_PATH`.
+
+Smallest corrective action (no rebuild, no reinstall, no tool change): the
+owner adds `DXVK_LOG_LEVEL=info` to the existing Shape of Dreams launch
+options; because Proton uses `setdefault`, the explicit value wins. The
+existing staged diagnostic DLLs are sufficient for the repeat capture.
+
+Corrected in this worktree (offline only): `docs/NATIVE_WAYLAND_PRESENT_
+DIAGNOSTIC.md` step 4 now includes `DXVK_LOG_LEVEL=info` in the launch-option
+line with an explanatory note, and a new structural test
+`test_launch_options_enable_dxvk_file_logging` pins it. Full lightweight
+suite: **16/16 tests OK**. The uncommitted diagnostic-patch working-tree
+change was preserved untouched. **GAME LAUNCHED:** no new run. **BUILT/
+DEPLOYED:** no changes; the previously staged DLLs remain in place.
+
+Preliminary owner runtime observation (not proof): a subsequent informal
+run with repeated window moves and focus changes did not reproduce the
+approximately 340 W runaway; highest observed draw was about 290 W even with
+Qwen4 generating concurrently. Treat as anecdotal until the controlled
+capture above completes.

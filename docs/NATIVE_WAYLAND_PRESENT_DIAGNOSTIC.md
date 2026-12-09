@@ -218,13 +218,20 @@ select a compatibility tool, alter launch options, or launch the game.
    diagnostic logging to the native-Wayland run:
 
    ```text
-   PROTON_ENABLE_WAYLAND=1 MANGOHUD=1 DXVK_CONFIG="dxgi.maxFrameRate = 171" DXVK_LOG_PATH=<approved-log-dir> WINEDEBUG=+timestamp,+pid,+tid,+keyboard,+waylanddrv %command%
+   PROTON_ENABLE_WAYLAND=1 MANGOHUD=1 DXVK_CONFIG="dxgi.maxFrameRate = 171" DXVK_LOG_PATH=<approved-log-dir> DXVK_LOG_LEVEL=info WINEDEBUG=+timestamp,+pid,+tid,+keyboard,+waylanddrv %command%
    ```
 
    `DXVK_LOG_PATH` must be a writable, owner-approved directory outside the
-   game installation. The first `SODDIAG dxgi-present-return` line proves the
-   diagnostic DLL actually loaded. The Wine trace should show the keyboard
-   enter/leave and corresponding window-state update if that path occurs.
+   game installation. `DXVK_LOG_LEVEL=info` is mandatory: the GE-Proton
+   `proton` script runs `self.env.setdefault("DXVK_LOG_LEVEL", "none")`
+   unless `PROTON_LOG` is set, and DXVK opens its log files only on the
+   first message that passes the level filter. The Proton default therefore
+   suppresses every `SODDIAG` record and creates no `d3d11.log`/`dxgi.log`
+   at all even when `DXVK_LOG_PATH` is valid and writable. An explicitly
+   exported launch-option value wins because Proton uses `setdefault`. The
+   first `SODDIAG dxgi-present-return` line proves the diagnostic DLL
+   actually loaded. The Wine trace should show the keyboard enter/leave and
+   corresponding window-state update if that path occurs.
 
 5. Capture three contiguous intervals: 8 seconds focused, 12 seconds on a
    different workspace without minimizing, and 8 seconds refocused. Record

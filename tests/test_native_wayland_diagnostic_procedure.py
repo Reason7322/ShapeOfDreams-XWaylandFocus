@@ -22,6 +22,17 @@ class NativeWaylandDiagnosticProcedureTests(unittest.TestCase):
         self.assertIn("imports", source.lower())
         self.assertIn("version", source.lower())
 
+    def test_launch_options_enable_dxvk_file_logging(self):
+        source = PROCEDURE.read_text(encoding="utf-8")
+
+        # GE-Proton defaults DXVK_LOG_LEVEL to "none" via setdefault, which
+        # suppresses every SODDIAG record and prevents log-file creation even
+        # when DXVK_LOG_PATH is valid. The runbook must require an explicit
+        # DXVK_LOG_LEVEL=info alongside DXVK_LOG_PATH.
+        self.assertIn("DXVK_LOG_PATH=<approved-log-dir>", source)
+        self.assertIn("DXVK_LOG_LEVEL=info", source)
+        self.assertIn('self.env.setdefault("DXVK_LOG_LEVEL", "none")', source)
+
     def test_rollback_restores_selection_and_removes_only_temporary_tool(self):
         source = PROCEDURE.read_text(encoding="utf-8")
 

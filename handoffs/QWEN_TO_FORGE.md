@@ -1,5 +1,48 @@
 # Qwen -> Forge Handoff
 
+## 2026-12-09 — Root-cause the missing diagnostic logs and correct the runbook (Qwen)
+
+- Original goal: eliminate Shape of Dreams' background GPU runaway under both
+  XWayland and native Wine Wayland. XWayland is runtime-verified fixed via
+  `GE-Proton11-17-SoD-Fix`; native Wayland is PRODUCT INCOMPLETE pending one
+  owner-authorized controlled capture.
+- Authorized milestone: diagnose why the staged diagnostic DLLs produced no
+  `d3d11.log`/`dxgi.log` during the 02:25 game run, then correct the runbook.
+  No rebuild, reinstall, Steam-setting change, or game launch.
+- Confirmed root cause (Sol's finding, independently verified): both installed
+  GE-Proton derivatives contain `self.env.setdefault("DXVK_LOG_LEVEL", "none")`
+  ("for performance, logging is disabled by default"; the `info` setdefault
+  applies only with `PROTON_LOG` set), and DXVK `Logger::emitMsg`
+  (`src/util/log/log.cpp`) opens its log file only on the first message that
+  passes the level filter. With the Proton default every `Logger::info`
+  SODDIAG record is dropped and no log file is created, even with a valid
+  writable `DXVK_LOG_PATH`. Steam `gameprocess_log.txt` confirms the 02:25 run
+  used `GE-Proton11-17-SoD-NativeDiag` with the intended `DXVK_LOG_PATH`, and
+  the built source contains the SODDIAG records; the staged DLLs
+  (`d3d11.dll` `fbb8602...`, `dxgi.dll` `c36dc24...`) are unchanged and
+  sufficient.
+- Smallest corrective action, owner step only: add `DXVK_LOG_LEVEL=info` to
+  the existing Shape of Dreams launch options; `setdefault` respects an
+  explicit value.
+- Changes in this checkpoint: `docs/NATIVE_WAYLAND_PRESENT_DIAGNOSTIC.md`
+  step 4 now includes `DXVK_LOG_LEVEL=info` with an explanatory note;
+  `tests/test_native_wayland_diagnostic_procedure.py` gains
+  `test_launch_options_enable_dxvk_file_logging` pinning it;
+  `PROJECT_STATUS.md` records the root cause and Reason's preliminary
+  observation (~290 W max, no ~340 W runaway during informal focus/window
+  tests; anecdotal, not proof). Lightweight suite: **16/16 tests OK**.
+- The unfinished working-tree change to
+  `patches/dxvk-v3.2-24-dxgi-present-return-diagnostic.patch` was preserved
+  untouched and deliberately NOT committed.
+- Remaining acceptance: Reason applies the launch-option change, then repeats
+  the controlled 8 s focused / 12 s other-workspace / 8 s refocused
+  native-Wayland capture with the existing staged DLLs, confirming the first
+  `SODDIAG dxgi-present-return` line appears before interpreting rates.
+- One potential next action: the owner-authorized repeat capture described
+  above.
+
+— Qwen
+
 ## 2026-12-09 — Multi-log parser milestone completed offline (Qwen)
 
 - Original goal: eliminate Shape of Dreams' background GPU runaway under both
