@@ -32,10 +32,14 @@ high GPU power draw while the game was not focused.
   dropped from runaway to 44-50 W; about 19 occluded presents per second
   while hidden; 171-172 successful foreground presents per second restored
   on refocus.
-- **Native Wine Wayland (runtime-verified, 2026-12-09):** the game no
-  longer freezes when the window is moved to another workspace or
-  minimized. Hidden GPU power is *not* fully suppressed — see Known
-  limitations.
+- **Native Wine Wayland (runtime-verified in-game, 2026-12-09):** with
+  the correctly deployed v2 DLLs, Reason played for 22 minutes (reaching
+  World 3) and repeatedly switched workspaces and focus between Wayland
+  and XWayland windows without a freeze. Foreground performance was
+  reported as a locked 171 FPS (~5.8 ms frametimes); the hidden game
+  drew approximately 45 W (3% GPU utilization in the measured screenshot).
+  Sol independently checked the loaded DLL identities and previously
+  sampled approximately 45–58 W in the hidden state.
 
 These results come from one tested Linux configuration (Hyprland
 compositor); results may vary.
@@ -98,10 +102,13 @@ only the release archive carries them.
 
 ## Known limitations
 
-- **Native-Wayland hidden GPU power is not fully suppressed.** The verified
-  v2 outcome is freeze elimination; earlier captures recorded about 340 W
-  draw in some hidden states. Full idle-level power while hidden on native
-  Wayland remains open work.
+- **Scope of native-Wayland validation:** the correctly installed v2
+  suppressed hidden GPU power to approximately 45 W and restored gameplay
+  reliably in the owner's 22-minute Hyprland test. This does not establish
+  behavior on other compositors, GPUs, or every possible swapchain state.
+  The earlier ~340 W observation came from a deployment subsequently
+  found to have installed the intended DLLs in the wrong Proton directory;
+  it is **not** evidence that the final v2 release failed to reduce power.
 - The minimized early return deviates from documented Windows DXGI behavior
   by reporting `DXGI_STATUS_OCCLUDED` for minimized flip-model swapchains
   (see `docs/DXVK_MINIMIZED_EARLY_RETURN_V2.md`).

@@ -1,5 +1,32 @@
 # ShapeOfDreams-XWaylandFocus - Project Status
 
+## 2026-12-09 — Sol: correction to published native-Wayland runtime result
+
+The release was published with an outdated claim that native-Wayland hidden
+GPU power remained unresolved. That assessment came from a test later shown
+to have used the wrong Proton DXVK deployment path; it does not describe the
+correctly installed `GE-Proton11-17-SoD-Fix` v2 release.
+
+**Verified deployment:** Sol independently checked the v2 `d3d11.dll` and
+`dxgi.dll` SHA-256 hashes in the canonical Proton installation and the active
+game Wine prefix, and verified that the game loaded those DLLs. The correct
+path is `files/lib/wine/dxvk/x86_64-windows/`, not the parallel
+`files/lib/wine/x86_64-windows/` directory.
+
+**Verified gameplay:** Reason reported 22 minutes of native-Wayland gameplay,
+reaching World 3; multiple workspace and focus switches involving native
+Wayland and XWayland windows; no repeat of the v1 freeze; locked 171 FPS and
+~5.8 ms frametimes in the foreground; and ~45 W while hidden (3% GPU
+utilization in the supplied screenshot). Sol's earlier independent hidden
+power samples with the correct DLLs were ~45–58 W.
+
+**Outcome:** The native-Wayland hidden-power and resume objectives are
+satisfied for the tested machine/configuration. Other GPUs, compositors,
+longer sessions, and unusual swapchain states have not been independently
+validated. This correction changes documentation only; the working DLLs,
+release archive, and v1.0.0 tag are unchanged. Historical entries below
+remain as evidence of intermediate failures, not the current product state.
+
 ## 2026-12-09 — Qwen: publication mission — public GitHub release of GE-Proton11-17-SoD-Fix
 
 Reason authorized publishing the consolidated final fork. This mission
@@ -41,13 +68,13 @@ Completed in this mission:
 
 **TESTED:** structural suite 23/23; archive hash verification passed.
 **DEPLOYED:** N/A — the live tool was not changed. **GAME LAUNCHED:** no.
-**PRODUCT INCOMPLETE** unchanged: native-Wayland hidden GPU power remains
-open; this release publishes the verified freeze fix and the XWayland fix
-as-is.
-
-One potential next action: none within this mission; continuing the
-native-Wayland hidden GPU power investigation requires separate
-authorization.
+**POST-PUBLICATION CORRECTION:** the above "hidden GPU power remains
+open" assessment was superseded by Sol and Reason's verified 22-minute test
+of the correctly installed v2 DLLs (see the newer entry at the top of this
+file). The measured native-Wayland hidden-power and resume objectives passed
+on the owner's configuration; wider hardware/compositor coverage remains
+unverified. Further investigation is optional, not a prerequisite for this
+release.
 
 ## 2026-12-09 — Qwen: v2 deployment-path error confirmed and corrected; owner deployment + runtime test pending
 
