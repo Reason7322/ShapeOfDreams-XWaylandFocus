@@ -250,3 +250,106 @@ run with repeated window moves and focus changes did not reproduce the
 approximately 340 W runaway; highest observed draw was about 290 W even with
 Qwen4 generating concurrently. Treat as anecdotal until the controlled
 capture above completes.
+
+## RUN2 native-Wayland capture analysis — 2026-12-09 (Qwen)
+
+Reason authorized the controlled native-Wayland diagnostic capture using the
+staged `GE-Proton11-17-SoD-NativeDiag` derivative with `DXVK_LOG_LEVEL=info`.
+Capture blocks on 2026-12-09: 04:01:06 failed (Hyprland `hl.dispatch(workspace 3)`
+syntax error; no switch occurred), 04:07:49 executed (informal), and RUN2
+(04:28:50.5–04:29:18.6) completed while the game was running. The game was
+automatically terminated around 04:33 by an owner-authorized timer, so RUN3
+(04:34:41–04:35:09) is invalid: its anchor counters are frozen at the final
+file line counts (1,849,717 / 2,259) and GPU power was 44–58 W (desktop idle).
+This session performed offline analysis only of the existing artifacts in
+`.local/capture-logs/` (`Shape of Dreams_d3d11.log` ~100 MB / 1,849,717 lines,
+`Shape of Dreams_dxgi.log` 2,259 lines, `capture-timeline.txt`, GPU CSVs).
+No tests were run, no game launched, no builds/installs, no Steam or system
+changes in this session.
+
+Verified findings from the logs:
+
+- Timeline anchoring: SODDIAG records carry measured `elapsed_ns`; the record
+  stream's cumulative elapsed time matched RUN2's wall-clock anchors within
+  ~0.05 s (spacings +8.05/+12.02/+8.03 s). Game process first present
+  ≈ 03:44:54; log end ≈ 04:33:30 (the kill). Session totals: 486,424 outer
+  DXGI presents over 2,916.2 s; 486,262 inner D3D11 presents (parser totals
+  agree).
+- RUN2 never measured a focused phase: every record across all four RUN2
+  anchors shows `windowed=1 foreground=0 wsi_occluded=1 minimized=1`, and no
+  `foreground=1` record exists after game-time 1396.4 s (~04:08:11) through
+  log end. The game stayed hidden/minimized through the whole 8 s / 12 s / 8 s
+  protocol, so the refocus case was not answered by RUN2 (a minimized window
+  is not restored by workspace dispatch).
+- Hidden-state signature is successful, unthrottled presents: throughout RUN2
+  inner presents all succeeded (`ok=calls`, `last_hr=0`) at 269–325/s — above
+  the 171 limiter in every phase (269–290/s "focused", 312–325/s away,
+  305–325/s back/end). 385,582 presents (79.3%) occurred while hidden (avg
+  191.2/s); visible steady state held ~171/s (583 records at 170–171/s).
+  Inner `VK_NOT_READY` mappings occurred in only 1,425 of 486,262 presents
+  (0.29%): the verified XWayland backpressure trigger essentially never fires
+  on native Wayland.
+- The mechanism changed mid-session at swapchain recreation: until game-time
+  727.4 s, hidden presents returned `DXGI_STATUS_OCCLUDED` (0x087A0001,
+  decoded from `last_hr=142213121`) at ~17.8–18.6/s — the minimized
+  early-return path that requires a legacy swap effect. Three swapchain
+  creations at t≈726.8/742.8/742.8 s bracketed a brief foreground window
+  (t≈727.9–742.8 s); from t≈746.6 s onward, hidden presents returned `S_OK`
+  at 200–370/s for the remaining ~25 minutes, including all of RUN2 until the
+  kill. Per-instance counters plus a single active record stream (1:1 with
+  wall clock) imply the post-recreation swapchain no longer takes the
+  early-return path; the differing swap effect is inferred from source, not
+  logged.
+- The anchor "anomaly" (~1600 lines/s growth) is noise, not frames: anchors
+  counted raw log lines, which are 99.8% presenter noise — 731,182 ×
+  "Absolute timing enabled (171.0 FPS)" + 731,175 × "Unable to determine
+  display refresh rate" + 384,510 × "Report queue overflow" = 1,846,867 of
+  1,849,717 lines. Source-verified cause: `updatePresentTimingFeedback`
+  re-queries every frame because the timing counters change per call; on a
+  hidden surface the swapchain timing query returns zero refresh (warn per
+  present), stale timing info still lets `updateTimingMode` log "enabled"
+  (info per present), and the presentation-report queue overflows on ~53% of
+  frames. The trustworthy signal is the ~1/s SODDIAG stream.
+- The ~270→320/s ramp ~2 s into RUN2 has no structural cause in the logs (no
+  swapchain creation or limiter change at that point); treat as game-side load
+  variance, not significant.
+
+Implication for the source-only candidate: it arms its latch only on
+`!minimized && !Windowed && wsiOccluded`. RUN2's hidden state had
+`minimized=1` (and later `Windowed=1`), so `fullscreenOccluded` was never true
+in any record; the candidate would never have armed and could not throttle
+this flow. No observed state in the session (`0001/0100/1001/1011/1100/1101`)
+satisfies its arm condition. Deploying it to "test the hypothesis" would burn
+an authorized capture on a patch this evidence says cannot fire.
+
+Uncertainties: who set `WS_MINIMIZE` (owner, Unity, or Wine-Wayland
+representing surface invisibility as minimized) is not logged — would require
+Wine `waylanddrv`/`keyboard` trace channels. Who flipped the swapchain to
+windowed while hidden is also not logged (the DXGI occlusion override is
+blocked by `minimized=1`, so it was not the override). Why hidden presents
+settle at 200–370/s rather than fully uncapped is not logged. No GPU power was
+sampled during RUN2 (the CSV covers only 3 samples at 04:07 and the post-kill
+RUN3 window), so power is not directly tied to the 200–370/s presents.
+
+This checkpoint also preserves the previously uncommitted working-tree edit to
+`patches/dxvk-v3.2-24-dxgi-present-return-diagnostic.patch` (+2/−1: hunk-header
+line count plus an added closing brace). The dry-run verification status of
+this exact edited blob is not recorded in this session; it must be re-verified
+before any build use. `.local/` (build source and capture artifacts) and
+`tests/__pycache__/` remain untracked on disk; the ~100 MB logs were not
+committed.
+
+**BUILT:** no new builds. **DEPLOYED:** no. **GAME LAUNCHED:** no (analysis
+only; RUN2/RUN3 were owner-executed before this session). **NATIVE-WAYLAND
+RUNTIME VERIFIED (fix):** no. **PRODUCT INCOMPLETE** — unchanged: the product
+goal remains eliminating the native-Wayland background GPU runaway.
+
+One potential next action: Reason decides the fix direction — e.g., an offline
+source revision re-targeting the candidate latch to the observed hidden state
+(`!foreground && (minimized || wsi_occluded)`), or a Wine-trace capture to
+learn who minimizes the window. If/when a verification capture is authorized,
+the procedure must (1) confirm the game is actually foreground/unminimized
+before starting, (2) sample GPU power during the run, and (3) anchor on SODDIAG
+record counts rather than raw line counts.
+
+— Qwen

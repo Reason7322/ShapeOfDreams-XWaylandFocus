@@ -92,3 +92,66 @@ owner-authorized two-DLL diagnostic build, temporary `GE-Proton11-17-SoD-NativeD
 staging, and controlled 8 s / 12 s / 8 s native-Wayland capture.
 
 — Qwen
+
+## 2026-12-09 — RUN2 native-Wayland capture analysis (Qwen)
+
+Reason authorized the controlled native-Wayland diagnostic capture
+(`GE-Proton11-17-SoD-NativeDiag` + `DXVK_LOG_LEVEL=info`). RUN2 ran
+04:28:50.5–04:29:18.6 with the game running; an owner-authorized timer
+terminated the game around 04:33, invalidating RUN3 (04:34–04:35; counters
+frozen at final line counts, GPU 44–58 W idle). This session was offline
+analysis of `.local/capture-logs/` only: no tests run, no builds/installs, no
+game launches, no Steam/system changes. Incoming checkpoint `42f2d1d` plus the
+previously uncommitted diagnostic-patch working-tree edit (+2/−1), which this
+checkpoint now preserves; that edited blob's dry-run status is not recorded
+and must be re-verified before build use.
+
+What the logs establish (all numbers from the artifacts, parser totals
+cross-checked):
+
+- Session: 486,424 outer presents / 2,916.2 s (first present ≈ 03:44:54, log
+  end ≈ 04:33:30). 385,582 presents (79.3%) occurred while hidden at avg
+  191.2/s; visible steady state held ~171/s. Cumulative SODDIAG `elapsed_ns`
+  matched RUN2's wall-clock anchors within ~0.05 s.
+- RUN2 never measured a focused phase: every RUN2 record shows
+  `windowed=1 foreground=0 wsi_occluded=1 minimized=1`; no `foreground=1`
+  record exists after ~04:08:11 through the kill. The refocus case is
+  unanswered — the minimized window was never restored by workspace dispatch.
+- Hidden-state signature: all inner presents succeeded (`last_hr=0`) at
+  269–325/s, above the 171 limiter in every RUN2 phase. Inner `VK_NOT_READY`
+  fired in only 0.29% of presents, so the verified XWayland backpressure
+  trigger essentially never occurs on native Wayland.
+- Mechanism changed at swapchain recreation: until t≈727.4 s hidden presents
+  returned `DXGI_STATUS_OCCLUDED` at ~18/s (minimized early-return, legacy
+  swap effect); after three creations at t≈726.8–742.8 s, hidden presents
+  returned `S_OK` at 200–370/s for the remaining ~25 minutes (all of RUN2).
+  The differing swap effect is inferred from per-instance counters, not logged.
+- The anchor "anomaly" (~1600 lines/s) was raw-line noise: 1,846,867 of
+  1,849,717 d3d11.log lines are per-present presenter messages ("Absolute
+  timing enabled", "Unable to determine display refresh rate", "Report queue
+  overflow") caused by the broken past-presentation-timing loop on hidden
+  surfaces. The ~1/s SODDIAG stream is the trustworthy signal.
+- Candidate implication: its latch requires `!minimized && !Windowed &&
+  wsiOccluded`; RUN2's hidden state (`minimized=1`, later `Windowed=1`) never
+  satisfies that, so the candidate would never have armed. No observed state
+  in the session satisfies its arm condition. Do not spend an authorized
+  capture testing it as-is.
+
+Uncertainties: who set `WS_MINIMIZE` and who forced the windowed transition
+are not logged (need Wine `waylanddrv`/`keyboard` trace channels); the
+200–370/s hidden ceiling mechanism is not logged; no GPU power was sampled
+during RUN2.
+
+Remaining acceptance: unchanged — PRODUCT INCOMPLETE. The native-Wayland
+background GPU runaway still lacks a verified fix. A fix-direction decision is
+needed from Reason (candidate latch re-target vs Wine-trace investigation),
+and any verification capture must confirm the game is actually
+foreground/unminimized before starting, sample GPU power during the run, and
+anchor on SODDIAG record counts rather than raw line counts.
+
+One potential next action: Reason chooses between (a) an offline source
+revision re-targeting the candidate latch to `!foreground && (minimized ||
+wsi_occluded)`, or (b) a Wine-trace-channel capture to establish who
+minimizes the window, before any build/deployment authorization.
+
+— Qwen

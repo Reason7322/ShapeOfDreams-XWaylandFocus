@@ -87,7 +87,7 @@ index b7d0f76..c6a2f3d 100644
  
      if (hr == S_OK) {
  
-@@ -401,9 +411,84 @@ namespace dxvk {
+@@ -401,9 +411,85 @@ namespace dxvk {
        }
      }
  
@@ -171,6 +171,7 @@ index b7d0f76..c6a2f3d 100644
 +      " last_minimized=", minimized,
 +      " last_hr=", int32_t(result),
 +      " frame_rate_option=", m_frameRateOption));
++  }
    
    HRESULT STDMETHODCALLTYPE DxgiSwapChain::ResizeBuffers(
            UINT                      BufferCount,
