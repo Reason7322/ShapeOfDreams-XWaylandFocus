@@ -1,5 +1,54 @@
 # ShapeOfDreams-XWaylandFocus - Project Status
 
+## 2026-12-09 — Qwen: publication mission — public GitHub release of GE-Proton11-17-SoD-Fix
+
+Reason authorized publishing the consolidated final fork. This mission
+prepared the repository for public distribution and published exactly one
+release. No rebuild occurred; the installed tool, game files, saves, and
+system configuration were not altered.
+
+Completed in this mission:
+
+- Repository content for public distribution: user-facing `README.md`
+  (installation, Steam selection, launch options, verified behavior, known
+  limitations), root `LICENSE` (zlib for the repository's own artifacts)
+  plus `licenses/` (Valve Proton, DXVK, OFL, and AV1 patent texts with
+  `NOTICE.md` attribution), `docs/BUILDING.md` (source pin, patch stack with
+  SHA-256 identities, toolchain, verified binary identities, deployment
+  caveats), and `docs/WORKSPACE-NOTES.md` (preserved internal notes).
+  `.gitignore` now excludes `.local/` and `__pycache__/`. No patch, tool,
+  or test content changed; lightweight suite re-run: 23/23 OK.
+- Release asset built directly from the live installed tool:
+  `GE-Proton11-17-SoD-Fix-v1.0.0.tar.gz` (662,366,775 bytes, all
+  `__pycache__` excluded), SHA-256
+  `dfe5d9ef7167ea90d12c8137542cd715d3be1dd14f5da3eeda3b7b2c8a1605bb`,
+  published alongside `SHA256SUMS.txt`.
+- Archive verification: `d3d11.dll`/`dxgi.dll` were extracted FROM the
+  archive and hashed; results `6fa60319...97a7`/`88244f8b...4f6c` are
+  identical to the installed working build and Sol's pinned hashes. The
+  stock `files/lib/wine/x86_64-windows/` pair was confirmed untouched
+  (`8eb96beb...`/`1c904f74...`), i.e., the custom pair exists only at the
+  correct `files/lib/wine/dxvk/x86_64-windows/` path.
+- Publication executed on GitHub immediately after this checkpoint commit,
+  in order: branch `qwen/shape-of-dreams-native-wayland` pushed to the
+  `github` remote (fast-forward from `a9c5359`), repository visibility set
+  to public, tag `v1.0.0` and release `GE-Proton11-17-SoD-Fix v1.0.0`
+  created from this commit with both assets, then public accessibility
+  verified unauthenticated. Exact remote SHAs and the release URL are in
+  the completion report.
+- The four obsolete experimental derivatives (ChatGPTProjects rollback
+  archive) were NOT published, per mission instruction.
+
+**TESTED:** structural suite 23/23; archive hash verification passed.
+**DEPLOYED:** N/A — the live tool was not changed. **GAME LAUNCHED:** no.
+**PRODUCT INCOMPLETE** unchanged: native-Wayland hidden GPU power remains
+open; this release publishes the verified freeze fix and the XWayland fix
+as-is.
+
+One potential next action: none within this mission; continuing the
+native-Wayland hidden GPU power investigation requires separate
+authorization.
+
 ## 2026-12-09 — Qwen: v2 deployment-path error confirmed and corrected; owner deployment + runtime test pending
 
 **Deployment error (confirmed independently; supersedes the runtime claim

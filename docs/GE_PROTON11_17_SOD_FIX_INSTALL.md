@@ -74,3 +74,22 @@ before a normal launch, as directed by that status record.
 
 No game prefix, game files, installed Proton files, Steam launch options, or
 Hyprland settings were changed by this installation.
+
+## Update 2026-12-09 — Sol consolidation (supersedes the DLL identity above)
+
+Sol consolidated all five experimental Proton derivatives into this single
+installation. The installed x86_64 DXVK pair is now the runtime-verified v2
+pair, not the pair recorded above:
+
+- `files/lib/wine/dxvk/x86_64-windows/d3d11.dll` SHA-256
+  `6fa6031995b14cef9a2bd81960079f2555ee16d20dac7289530b61b9f82e97a7`
+- `files/lib/wine/dxvk/x86_64-windows/dxgi.dll` SHA-256
+  `88244f8bed665acc4845f3e161b1b90be9b7a7bb8a4b0fedfbbfe284bc1c4f6c`
+
+Live re-hash on 2026-12-09 confirmed both values against the installed
+tool. The v2 pair carries the unchanged verified XWayland base patch plus
+the latency-safe minimized-early-return v2 gate. The four obsolete
+experimental derivatives are archived under
+`/home/reason/Projects/ChatGPTProjects/ShapeOfDreams-XWaylandFocus/.local/rollback/sod-proton-consolidation-20261209-204541/`
+and are NOT part of the public release. The Rollback steps above are
+unchanged.

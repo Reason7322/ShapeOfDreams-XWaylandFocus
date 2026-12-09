@@ -1,3 +1,5 @@
 # Patch files contain literal upstream source context, including whitespace.
 # Git whitespace lint applies to source files, not encoded diff text.
 patches/*.patch -whitespace
+# Verbatim upstream license texts must stay byte-identical to their sources.
+licenses/*.txt -whitespace

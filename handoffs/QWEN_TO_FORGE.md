@@ -1,5 +1,31 @@
 # Qwen -> Forge Handoff
 
+### Addendum 2026-12-09 — Publication mission: GitHub release of the consolidated fork
+
+Reason authorized publishing the consolidated final fork. This mission
+prepared the repository for public distribution and published one release:
+
+- Repository: https://github.com/Reason7322/ShapeOfDreams-XWaylandFocus
+  (visibility set to public as part of this mission).
+- Branch published: `qwen/shape-of-dreams-native-wayland`; the publication
+  commit adds README/LICENSE/licensing, `docs/BUILDING.md`, preserved
+  workspace notes, and record updates. No patch, tool, or test content
+  changed; the verified patch identities are unchanged.
+- Release: tag `v1.0.0`, asset `GE-Proton11-17-SoD-Fix-v1.0.0.tar.gz`
+  (full installed tool, `__pycache__` excluded) plus `SHA256SUMS.txt`.
+  Archive contents were verified against the live installed build:
+  `d3d11.dll` `6fa60319...97a7`, `dxgi.dll` `88244f8b...4f6c`.
+- The four obsolete experimental derivatives under the ChatGPTProjects
+  rollback archive were NOT published, per mission instruction.
+
+No rebuild occurred; the published binaries are the already-verified pair.
+Exact archive SHA-256, release URL, and final remote SHAs are in the
+completion report and PROJECT_STATUS.md. No action is required from Forge;
+do not re-audit previously verified hashes without a specific trigger.
+
+One potential next action (if Reason wants it): continue the open
+native-Wayland hidden GPU power investigation per PROJECT_STATUS.md.
+
 ### Addendum 2026-12-09 — v2 deployment-path error found and corrected; awaiting owner deployment + runtime test
 
 The owner-executed v2 deployment was flawed: `tools/deploy-nativefix-v2.sh`
